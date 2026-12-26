@@ -242,9 +242,9 @@ The library implements both naive O(N²) and FFT-based O(N log N) convolution. T
 
 This reduces the variance of the periodogram by a factor of ~K (number of segments) at the cost of frequency resolution.
 
-### Gaver-Stehfest Inverse Laplace
+### Fixed Talbot Inverse Laplace
 
-Evaluates the Laplace transform F(s) at real points s = k · ln(2)/t for k = 1, ..., N and combines with Stehfest weights. Accurate for smooth, well-behaved functions with N ≈ 10–20 terms.
+Sums F(s) along a contour bent into the left half plane (Abate and Valkó, 2004), with 8 to 24 terms. Good for smooth functions whose singularities are near the real axis compared with `1 / t`. A fast oscillation or a delay gives a wrong number, and this is not detected.
 
 ## The Math
 

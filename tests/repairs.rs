@@ -99,3 +99,32 @@ fn edge_sizes_do_not_panic_or_pass() {
     assert!(Wavelet::multiresolution(&[1.0, 2.0, 3.0]).is_empty());
     assert!(FourierTransform::verify_plancherel(&[]).is_nan());
 }
+
+#[test]
+fn peaks_are_found_up_to_the_nyquist_bin() {
+    for bin in [7, 8] {
+        let x: Vec<f64> = (0..16)
+            .map(|i| (std::f64::consts::TAU * (bin * i) as f64 / 16.0).cos())
+            .collect();
+        let (freqs, psd) = SpectralEstimation::periodogram(&x, 16.0);
+        let peaks = SpectralEstimation::find_peaks(&freqs, &psd, 1e-9);
+        assert_eq!(peaks.len(), 1, "{bin}");
+        assert_eq!(peaks[0].0.abs(), bin as f64);
+        let a = SignalAnalysis::analyze(&x, 16.0);
+        assert!((a.periodicity_score - 1.0).abs() < 1e-9, "{bin}");
+    }
+}
+
+#[test]
+fn trailing_zeros_are_zeros_at_the_origin() {
+    // A response that has died out: z^13 (z - 0.5).
+    let mut x = vec![0.0; 15];
+    x[0] = 1.0;
+    x[1] = -0.5;
+    let z = ZTransform::zeros(&x);
+    assert_eq!(z.len(), 14);
+    assert_eq!(z.iter().filter(|r| r.norm() == 0.0).count(), 13);
+    assert!(z
+        .iter()
+        .any(|r| (r - Complex64::new(0.5, 0.0)).norm() < 1e-12));
+}
