@@ -4,7 +4,7 @@ version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-harmonic-analysis"
-description = "Harmonic analysis library: Fourier series, DFT/FFT, transforms, wavelets, and spectral estimation"
+description = "Discrete signal processing: DFT/FFT, Fourier series, windows, Haar wavelet, periodograms, numerical Laplace and Z transforms"
 exclude = ["AGENT.md", "memory/", ".github/"]
 
 [dependencies]
