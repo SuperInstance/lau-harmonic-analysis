@@ -78,12 +78,12 @@ fn haar_parts_add_up_to_the_signal() {
 
 #[test]
 fn cross_correlation_keeps_every_lag() {
-    // Lags 0, 1, then -2 and -1.
-    let got = FourierTransform::cross_correlate(&[1.0, 2.0, 3.0], &[5.0, 7.0]);
-    for (g, w) in got.iter().zip([19.0, 7.0, 15.0, 31.0]) {
+    // Lags 0, 1, 2, then -2 and -1; five values do not fit a power of two.
+    let got = FourierTransform::cross_correlate(&[1.0, 2.0, 3.0], &[5.0, 7.0, 11.0]);
+    for (g, w) in got.iter().zip([52.0, 29.0, 11.0, 15.0, 31.0]) {
         assert!((g - w).abs() < 1e-9, "{got:?}");
     }
-    assert_eq!(got.len(), 4);
+    assert_eq!(got.len(), 5);
 }
 
 #[test]
