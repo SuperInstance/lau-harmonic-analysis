@@ -50,7 +50,8 @@ impl LaplaceTransform {
             }
         }
 
-        let result = (sum / (std::f64::consts::PI * Complex64::new(0.0, 1.0))).re * r / (n_terms as f64 * 2.0);
+        let result = (sum / (std::f64::consts::PI * Complex64::new(0.0, 1.0))).re * r
+            / (n_terms as f64 * 2.0);
         // Simplified approach: use Gaver-Stehfest
         Self::stehfest(f_laplace, t, n_terms.min(20))
     }
@@ -80,7 +81,11 @@ impl LaplaceTransform {
 
         for k in (k_min - 1)..k_max.min(n) {
             let binom = Self::binomial(n, k + 1);
-            let sign = if (i as isize - k as isize - 1) % 2 == 0 { 1.0 } else { -1.0 };
+            let sign = if (i as isize - k as isize - 1) % 2 == 0 {
+                1.0
+            } else {
+                -1.0
+            };
             let power = (k + 1) as f64;
             let term = sign * power.powi(i as i32) * binom;
             let inner_binom = Self::binomial(2 * k + 1, k);
@@ -93,7 +98,9 @@ impl LaplaceTransform {
     }
 
     fn binomial(n: usize, k: usize) -> f64 {
-        if k > n { return 0.0; }
+        if k > n {
+            return 0.0;
+        }
         Self::factorial(n) / (Self::factorial(k) * Self::factorial(n - k))
     }
 
@@ -134,12 +141,7 @@ mod tests {
 
     #[test]
     fn test_laplace_unit_step() {
-        let result = LaplaceTransform::transform(
-            |_| 1.0,
-            Complex64::new(1.0, 0.0),
-            50.0,
-            10000,
-        );
+        let result = LaplaceTransform::transform(|_| 1.0, Complex64::new(1.0, 0.0), 50.0, 10000);
         // L{1} at s=1 should be 1/1 = 1.0
         assert!((result.re - 1.0).abs() < 0.05, "Unit step: {}", result.re);
     }
@@ -147,12 +149,8 @@ mod tests {
     #[test]
     fn test_laplace_exponential() {
         let a = 2.0;
-        let result = LaplaceTransform::transform(
-            |t| (-a * t).exp(),
-            Complex64::new(3.0, 0.0),
-            20.0,
-            10000,
-        );
+        let result =
+            LaplaceTransform::transform(|t| (-a * t).exp(), Complex64::new(3.0, 0.0), 20.0, 10000);
         // L{e^(-2t)} at s=3 should be 1/(3+2) = 0.2
         assert!((result.re - 0.2).abs() < 0.01, "Exponential: {}", result.re);
     }
@@ -176,7 +174,7 @@ mod tests {
         // Unit step: 1/s = 0.5
         assert!((LaplaceTransform::unit_step(s).re - 0.5).abs() < 1e-10);
         // Exponential a=1: 1/(s+1) = 1/3
-        assert!((LaplaceTransform::exponential(s, 1.0).re - 1.0/3.0).abs() < 1e-10);
+        assert!((LaplaceTransform::exponential(s, 1.0).re - 1.0 / 3.0).abs() < 1e-10);
         // Cosine ω=1: s/(s²+1) = 2/5
         assert!((LaplaceTransform::cosine(s, 1.0).re - 0.4).abs() < 1e-10);
         // Sine ω=1: 1/(s²+1) = 0.2

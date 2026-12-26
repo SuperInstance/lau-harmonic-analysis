@@ -12,16 +12,24 @@ impl Wavelet {
     ///  -1 for 0.5 ≤ t < 1
     ///   0 otherwise
     pub fn haar_wavelet(t: f64) -> f64 {
-        if t >= 0.0 && t < 0.5 { 1.0 }
-        else if t >= 0.5 && t < 1.0 { -1.0 }
-        else { 0.0 }
+        if t >= 0.0 && t < 0.5 {
+            1.0
+        } else if t >= 0.5 && t < 1.0 {
+            -1.0
+        } else {
+            0.0
+        }
     }
 
     /// Haar scaling function φ(t):
     ///   1 for 0 ≤ t < 1
     ///   0 otherwise
     pub fn haar_scaling(t: f64) -> f64 {
-        if t >= 0.0 && t < 1.0 { 1.0 } else { 0.0 }
+        if t >= 0.0 && t < 1.0 {
+            1.0
+        } else {
+            0.0
+        }
     }
 
     /// Discrete Haar wavelet transform.
@@ -86,7 +94,9 @@ impl Wavelet {
         // Reconstruct level by level
         for level_idx in 0..levels.len() {
             let details_to_use: Vec<Vec<f64>> = levels[..=level_idx]
-                .iter().map(|(_, d)| d.clone()).collect();
+                .iter()
+                .map(|(_, d)| d.clone())
+                .collect();
             let reconstructed = Self::haar_idwt(&base_approx, &details_to_use);
             // Trim or pad to original length
             let contrib: Vec<f64> = reconstructed.iter().take(n).cloned().collect();
@@ -106,9 +116,10 @@ impl Wavelet {
     /// Compute wavelet energy at each decomposition level.
     pub fn wavelet_energy(signal: &[f64]) -> Vec<f64> {
         let levels = Self::haar_dwt(signal);
-        levels.iter().map(|(_, detail)| {
-            detail.iter().map(|d| d * d).sum()
-        }).collect()
+        levels
+            .iter()
+            .map(|(_, detail)| detail.iter().map(|d| d * d).sum())
+            .collect()
     }
 
     /// Denoise signal by thresholding wavelet coefficients.
@@ -120,12 +131,21 @@ impl Wavelet {
         }
 
         let final_approx = levels.last().unwrap().0.clone();
-        let details: Vec<Vec<f64>> = levels.iter().map(|(_, detail)| {
-            detail.iter().map(|&d| {
-                if d.abs() <= threshold { 0.0 }
-                else { d.signum() * (d.abs() - threshold) }
-            }).collect()
-        }).collect();
+        let details: Vec<Vec<f64>> = levels
+            .iter()
+            .map(|(_, detail)| {
+                detail
+                    .iter()
+                    .map(|&d| {
+                        if d.abs() <= threshold {
+                            0.0
+                        } else {
+                            d.signum() * (d.abs() - threshold)
+                        }
+                    })
+                    .collect()
+            })
+            .collect();
 
         Self::haar_idwt(&final_approx, &details)
     }
@@ -158,7 +178,7 @@ mod tests {
         let signal = vec![4.0; 8];
         let levels = Wavelet::haar_dwt(&signal);
         assert_eq!(levels.len(), 3); // log2(8) = 3 levels
-        // All detail coefficients should be ~0
+                                     // All detail coefficients should be ~0
         for (_, detail) in &levels {
             for &d in detail {
                 assert!(d.abs() < 1e-10, "Detail should be 0: {d}");
@@ -204,7 +224,10 @@ mod tests {
         let signal = vec![5.0; 8];
         let energies = Wavelet::wavelet_energy(&signal);
         for &e in &energies {
-            assert!(e < 1e-10, "Constant signal should have 0 detail energy: {e}");
+            assert!(
+                e < 1e-10,
+                "Constant signal should have 0 detail energy: {e}"
+            );
         }
     }
 
@@ -229,8 +252,19 @@ mod tests {
         noisy[10] -= 10.0;
         let denoised = Wavelet::denoise(&noisy, 1.0);
         // Denoised should be closer to original than noisy
-        let noisy_error: f64 = signal.iter().zip(noisy.iter()).map(|(a, b)| (a - b).powi(2)).sum::<f64>();
-        let denoised_error: f64 = signal.iter().zip(denoised.iter()).map(|(a, b)| (a - b).powi(2)).sum::<f64>();
-        assert!(denoised_error < noisy_error, "Denoised should be closer: {denoised_error} vs {noisy_error}");
+        let noisy_error: f64 = signal
+            .iter()
+            .zip(noisy.iter())
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>();
+        let denoised_error: f64 = signal
+            .iter()
+            .zip(denoised.iter())
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>();
+        assert!(
+            denoised_error < noisy_error,
+            "Denoised should be closer: {denoised_error} vs {noisy_error}"
+        );
     }
 }

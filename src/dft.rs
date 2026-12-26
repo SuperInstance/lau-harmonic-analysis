@@ -39,10 +39,7 @@ impl Dft {
             return signal.to_vec();
         }
         if n == 2 {
-            return vec![
-                signal[0] + signal[1],
-                signal[0] - signal[1],
-            ];
+            return vec![signal[0] + signal[1], signal[0] - signal[1]];
         }
         // Bit-reversal permutation + iterative butterfly
         let mut x = Self::bit_reverse_copy(signal);
@@ -135,7 +132,11 @@ mod tests {
     fn test_dft_dc_signal() {
         let signal = vec![Complex64::new(3.0, 0.0); 8];
         let result = Dft::dft(&signal);
-        assert!(complex_approx_eq(result[0], Complex64::new(24.0, 0.0), 1e-10));
+        assert!(complex_approx_eq(
+            result[0],
+            Complex64::new(24.0, 0.0),
+            1e-10
+        ));
         for k in 1..8 {
             assert!(result[k].norm() < 1e-10, "Non-DC bin {k} should be ~0");
         }
@@ -144,14 +145,24 @@ mod tests {
     #[test]
     fn test_dft_single_tone() {
         let n = 64;
-        let signal: Vec<Complex64> = (0..n).map(|j| {
-            let t = j as f64 / n as f64;
-            Complex64::new((2.0 * std::f64::consts::PI * 4.0 * t).cos(), 0.0)
-        }).collect();
+        let signal: Vec<Complex64> = (0..n)
+            .map(|j| {
+                let t = j as f64 / n as f64;
+                Complex64::new((2.0 * std::f64::consts::PI * 4.0 * t).cos(), 0.0)
+            })
+            .collect();
         let result = Dft::dft(&signal);
         // Bin 4 and bin 60 (= 64-4) should have large magnitude
-        assert!(result[4].norm() > 20.0, "Bin 4 magnitude: {}", result[4].norm());
-        assert!(result[60].norm() > 20.0, "Bin 60 magnitude: {}", result[60].norm());
+        assert!(
+            result[4].norm() > 20.0,
+            "Bin 4 magnitude: {}",
+            result[4].norm()
+        );
+        assert!(
+            result[60].norm() > 20.0,
+            "Bin 60 magnitude: {}",
+            result[60].norm()
+        );
     }
 
     #[test]
@@ -169,15 +180,18 @@ mod tests {
         let spectrum = Dft::dft(&signal);
         let recovered = Dft::idft(&spectrum);
         for (a, b) in signal.iter().zip(recovered.iter()) {
-            assert!(complex_approx_eq(*a, *b, 1e-10), "Roundtrip mismatch: {a} vs {b}");
+            assert!(
+                complex_approx_eq(*a, *b, 1e-10),
+                "Roundtrip mismatch: {a} vs {b}"
+            );
         }
     }
 
     #[test]
     fn test_fft_matches_dft() {
-        let signal: Vec<Complex64> = (0..16).map(|j| {
-            Complex64::new((j as f64 * 0.5).sin(), (j as f64 * 0.3).cos())
-        }).collect();
+        let signal: Vec<Complex64> = (0..16)
+            .map(|j| Complex64::new((j as f64 * 0.5).sin(), (j as f64 * 0.3).cos()))
+            .collect();
         let dft_result = Dft::dft(&signal);
         let fft_result = Dft::fft(&signal);
         for (a, b) in dft_result.iter().zip(fft_result.iter()) {
@@ -187,13 +201,16 @@ mod tests {
 
     #[test]
     fn test_ifft_roundtrip() {
-        let signal: Vec<Complex64> = (0..32).map(|j| {
-            Complex64::new((j as f64).cos(), (j as f64 * 0.7).sin())
-        }).collect();
+        let signal: Vec<Complex64> = (0..32)
+            .map(|j| Complex64::new((j as f64).cos(), (j as f64 * 0.7).sin()))
+            .collect();
         let spectrum = Dft::fft(&signal);
         let recovered = Dft::ifft(&spectrum);
         for (a, b) in signal.iter().zip(recovered.iter()) {
-            assert!(complex_approx_eq(*a, *b, 1e-10), "IFFT roundtrip: {a} vs {b}");
+            assert!(
+                complex_approx_eq(*a, *b, 1e-10),
+                "IFFT roundtrip: {a} vs {b}"
+            );
         }
     }
 
@@ -201,7 +218,11 @@ mod tests {
     fn test_fft_dc() {
         let signal = vec![Complex64::new(5.0, 0.0); 8];
         let result = Dft::fft(&signal);
-        assert!(complex_approx_eq(result[0], Complex64::new(40.0, 0.0), 1e-10));
+        assert!(complex_approx_eq(
+            result[0],
+            Complex64::new(40.0, 0.0),
+            1e-10
+        ));
         for k in 1..8 {
             assert!(result[k].norm() < 1e-10);
         }

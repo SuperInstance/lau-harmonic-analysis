@@ -10,9 +10,11 @@ pub struct ZTransform;
 impl ZTransform {
     /// Compute the Z-transform of a discrete signal at a given complex point z.
     pub fn transform(signal: &[f64], z: Complex64) -> Complex64 {
-        signal.iter().enumerate().map(|(n, &x)| {
-            x * z.powi(-(n as i32))
-        }).sum()
+        signal
+            .iter()
+            .enumerate()
+            .map(|(n, &x)| x * z.powi(-(n as i32)))
+            .sum()
     }
 
     /// Evaluate the Z-transform on the unit circle (z = e^{jω}), equivalent to the DTFT.
@@ -23,7 +25,10 @@ impl ZTransform {
 
     /// Compute the frequency response at multiple frequencies.
     pub fn frequency_response(signal: &[f64], frequencies: &[f64]) -> Vec<Complex64> {
-        frequencies.iter().map(|&omega| Self::dtft(signal, omega)).collect()
+        frequencies
+            .iter()
+            .map(|&omega| Self::dtft(signal, omega))
+            .collect()
     }
 
     /// Compute the magnitude response in dB.
@@ -83,7 +88,10 @@ impl ZTransform {
         }
 
         let eigenvalues = companion.complex_eigenvalues();
-        eigenvalues.iter().map(|c| Complex64::new(c.re, c.im)).collect()
+        eigenvalues
+            .iter()
+            .map(|c| Complex64::new(c.re, c.im))
+            .collect()
     }
 
     /// Transfer function of a first-order system: H(z) = b0 + b1*z^{-1} / (1 + a1*z^{-1})

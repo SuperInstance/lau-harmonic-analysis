@@ -53,17 +53,34 @@ impl SignalAnalysis {
         let peaks = SpectralEstimation::find_peaks(&freqs, &psd, min_peak);
 
         // Convert peaks to patterns
-        let patterns: Vec<PeriodicPattern> = peaks.iter().map(|&(freq, power)| {
-            let period = if freq > 0.0 { (sample_rate / freq).round() as usize } else { usize::MAX };
-            let strength = if max_psd > 0.0 { power / max_psd } else { 0.0 };
-            // Estimate phase from DFT
-            let complex_signal: Vec<Complex64> = signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
-            let spectrum = Dft::fft(&complex_signal);
-            let bin = (freq * signal.len() as f64 / sample_rate).round() as usize;
-            let phase = if bin < spectrum.len() { spectrum[bin].arg() } else { 0.0 };
+        let patterns: Vec<PeriodicPattern> = peaks
+            .iter()
+            .map(|&(freq, power)| {
+                let period = if freq > 0.0 {
+                    (sample_rate / freq).round() as usize
+                } else {
+                    usize::MAX
+                };
+                let strength = if max_psd > 0.0 { power / max_psd } else { 0.0 };
+                // Estimate phase from DFT
+                let complex_signal: Vec<Complex64> =
+                    signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
+                let spectrum = Dft::fft(&complex_signal);
+                let bin = (freq * signal.len() as f64 / sample_rate).round() as usize;
+                let phase = if bin < spectrum.len() {
+                    spectrum[bin].arg()
+                } else {
+                    0.0
+                };
 
-            PeriodicPattern { frequency: freq, period, strength, phase }
-        }).collect();
+                PeriodicPattern {
+                    frequency: freq,
+                    period,
+                    strength,
+                    phase,
+                }
+            })
+            .collect();
 
         // 2. Dominant period
         let dominant_period = patterns.first().map(|p| p.period);
@@ -81,7 +98,9 @@ impl SignalAnalysis {
         let n = signal.len();
         let next_pow2 = {
             let mut p = 1;
-            while p < n { p *= 2; }
+            while p < n {
+                p *= 2;
+            }
             p
         };
         let mut padded = signal.to_vec();
@@ -102,15 +121,17 @@ impl SignalAnalysis {
 
     /// Generate a synthetic agent behavior signal with known periodicity.
     pub fn synthetic_behavior(n: usize, period: usize, noise_level: f64) -> Vec<f64> {
-        (0..n).map(|i| {
-            let base = (2.0 * std::f64::consts::PI * i as f64 / period as f64).sin();
-            let noise = if noise_level > 0.0 {
-                ((i * 7919 + 1234) as f64 * 0.0001 % 1.0 - 0.5) * 2.0 * noise_level
-            } else {
-                0.0
-            };
-            base + noise
-        }).collect()
+        (0..n)
+            .map(|i| {
+                let base = (2.0 * std::f64::consts::PI * i as f64 / period as f64).sin();
+                let noise = if noise_level > 0.0 {
+                    ((i * 7919 + 1234) as f64 * 0.0001 % 1.0 - 0.5) * 2.0 * noise_level
+                } else {
+                    0.0
+                };
+                base + noise
+            })
+            .collect()
     }
 
     /// Compute autocorrelation to detect periodicity.
@@ -124,16 +145,20 @@ impl SignalAnalysis {
             return vec![1.0; n];
         }
 
-        (0..n).map(|lag| {
-            let sum: f64 = (0..n - lag).map(|i| centered[i] * centered[i + lag]).sum();
-            sum / var
-        }).collect()
+        (0..n)
+            .map(|lag| {
+                let sum: f64 = (0..n - lag).map(|i| centered[i] * centered[i + lag]).sum();
+                sum / var
+            })
+            .collect()
     }
 
     /// Find the period from autocorrelation (first significant peak after lag 0).
     pub fn detect_period_autocorrelation(autocorr: &[f64], threshold: f64) -> Option<usize> {
         let n = autocorr.len();
-        if n < 3 { return None; }
+        if n < 3 {
+            return None;
+        }
 
         // Skip first few samples, find first peak above threshold
         let min_lag = 2;
@@ -157,10 +182,17 @@ mod tests {
     fn test_analyze_sinusoidal_behavior() {
         let signal = SignalAnalysis::synthetic_behavior(512, 32, 0.0);
         let analysis = SignalAnalysis::analyze(&signal, 1.0);
-        assert!(analysis.periodicity_score > 0.5, "Should detect periodicity: {}", analysis.periodicity_score);
+        assert!(
+            analysis.periodicity_score > 0.5,
+            "Should detect periodicity: {}",
+            analysis.periodicity_score
+        );
         assert!(analysis.dominant_period.is_some());
         if let Some(period) = analysis.dominant_period {
-            assert!((period as i64 - 32).abs() <= 2, "Period should be ~32: {period}");
+            assert!(
+                (period as i64 - 32).abs() <= 2,
+                "Period should be ~32: {period}"
+            );
         }
     }
 
@@ -177,7 +209,10 @@ mod tests {
         assert_eq!(signal.len(), 100);
         // Check periodicity
         for i in 0..90 {
-            assert!((signal[i] - signal[i + 10]).abs() < 1e-10, "Should be periodic at period 10");
+            assert!(
+                (signal[i] - signal[i + 10]).abs() < 1e-10,
+                "Should be periodic at period 10"
+            );
         }
     }
 
@@ -185,9 +220,16 @@ mod tests {
     fn test_autocorrelation_periodic() {
         let signal = SignalAnalysis::synthetic_behavior(256, 16, 0.0);
         let autocorr = SignalAnalysis::autocorrelation(&signal);
-        assert!((autocorr[0] - 1.0).abs() < 1e-10, "ACF at lag 0 should be 1.0");
+        assert!(
+            (autocorr[0] - 1.0).abs() < 1e-10,
+            "ACF at lag 0 should be 1.0"
+        );
         // ACF at period should be high
-        assert!(autocorr[16] > 0.5, "ACF at period should be high: {}", autocorr[16]);
+        assert!(
+            autocorr[16] > 0.5,
+            "ACF at period should be high: {}",
+            autocorr[16]
+        );
     }
 
     #[test]
@@ -197,7 +239,10 @@ mod tests {
         let period = SignalAnalysis::detect_period_autocorrelation(&autocorr, 0.3);
         assert!(period.is_some(), "Should detect period");
         if let Some(p) = period {
-            assert!((p as i64 - 20).abs() <= 2, "Detected period should be ~20: {p}");
+            assert!(
+                (p as i64 - 20).abs() <= 2,
+                "Detected period should be ~20: {p}"
+            );
         }
     }
 

@@ -3,8 +3,8 @@
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 
-use crate::windowing::Windowing;
 use crate::dft::Dft;
+use crate::windowing::Windowing;
 
 /// Spectral estimation methods.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -15,14 +15,16 @@ impl SpectralEstimation {
     /// Returns (frequencies, psd) where psd is in power/Hz.
     pub fn periodogram(signal: &[f64], sample_rate: f64) -> (Vec<f64>, Vec<f64>) {
         let n = signal.len();
-        let complex_signal: Vec<Complex64> = signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
+        let complex_signal: Vec<Complex64> =
+            signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
 
         // Zero-pad to next power of 2 for better frequency resolution
         let padded = Dft::zero_pad_to_power_of_2(&complex_signal);
         let nfft = padded.len();
 
         let spectrum = Dft::fft(&padded);
-        let psd: Vec<f64> = spectrum.iter()
+        let psd: Vec<f64> = spectrum
+            .iter()
             .map(|c| c.norm_sqr() / (sample_rate * n as f64))
             .collect();
 
@@ -44,7 +46,9 @@ impl SpectralEstimation {
             segment_length
         } else {
             let mut p = 1;
-            while p < segment_length { p *= 2; }
+            while p < segment_length {
+                p *= 2;
+            }
             p
         };
 
@@ -110,8 +114,14 @@ impl SpectralEstimation {
 
     /// Compute the total power in a frequency band.
     pub fn band_power(freqs: &[f64], psd: &[f64], f_low: f64, f_high: f64) -> f64 {
-        let df = if freqs.len() > 1 { freqs[1] - freqs[0] } else { 1.0 };
-        freqs.iter().zip(psd.iter())
+        let df = if freqs.len() > 1 {
+            freqs[1] - freqs[0]
+        } else {
+            1.0
+        };
+        freqs
+            .iter()
+            .zip(psd.iter())
             .filter(|(f, _)| **f >= f_low && **f <= f_high)
             .map(|(_, p)| p * df)
             .sum()
@@ -121,9 +131,15 @@ impl SpectralEstimation {
     pub fn spectral_centroid(freqs: &[f64], psd: &[f64]) -> f64 {
         let half = freqs.len() / 2;
         let total_power: f64 = psd[..half].iter().sum();
-        if total_power < 1e-30 { return 0.0; }
-        freqs[..half].iter().zip(psd[..half].iter())
-            .map(|(f, p)| f * p).sum::<f64>() / total_power
+        if total_power < 1e-30 {
+            return 0.0;
+        }
+        freqs[..half]
+            .iter()
+            .zip(psd[..half].iter())
+            .map(|(f, p)| f * p)
+            .sum::<f64>()
+            / total_power
     }
 
     /// Compute spectral bandwidth (variance around centroid).
@@ -131,9 +147,15 @@ impl SpectralEstimation {
         let centroid = Self::spectral_centroid(freqs, psd);
         let half = freqs.len() / 2;
         let total_power: f64 = psd[..half].iter().sum();
-        if total_power < 1e-30 { return 0.0; }
-        let variance = freqs[..half].iter().zip(psd[..half].iter())
-            .map(|(f, p)| (f - centroid).powi(2) * p).sum::<f64>() / total_power;
+        if total_power < 1e-30 {
+            return 0.0;
+        }
+        let variance = freqs[..half]
+            .iter()
+            .zip(psd[..half].iter())
+            .map(|(f, p)| (f - centroid).powi(2) * p)
+            .sum::<f64>()
+            / total_power;
         variance.sqrt()
     }
 }
@@ -156,9 +178,9 @@ mod tests {
         let sample_rate = 1000.0;
         let n = 1024;
         let freq = 100.0;
-        let signal: Vec<f64> = (0..n).map(|i| {
-            (2.0 * std::f64::consts::PI * freq * i as f64 / sample_rate).sin()
-        }).collect();
+        let signal: Vec<f64> = (0..n)
+            .map(|i| (2.0 * std::f64::consts::PI * freq * i as f64 / sample_rate).sin())
+            .collect();
         let (freqs, psd) = SpectralEstimation::periodogram(&signal, sample_rate);
         let bin = (freq * n as f64 / sample_rate) as usize;
         assert!(psd[bin] > psd[0] * 10.0, "Tone bin should be large");
@@ -177,7 +199,7 @@ mod tests {
         let mut signal = vec![0.0; 1024];
         for i in 0..1024 {
             signal[i] = (2.0 * std::f64::consts::PI * 50.0 * i as f64 / 1000.0).sin()
-                       + 0.5 * (2.0 * std::f64::consts::PI * 120.0 * i as f64 / 1000.0).sin();
+                + 0.5 * (2.0 * std::f64::consts::PI * 120.0 * i as f64 / 1000.0).sin();
         }
         let (_, psd_per) = SpectralEstimation::periodogram(&signal, 1000.0);
         let (_, psd_welch) = SpectralEstimation::welch(&signal, 1000.0, 256, 128);
@@ -192,12 +214,23 @@ mod tests {
         let mut psd = vec![0.0; 100];
         // Create clear peaks at bins 20 and 50 with valleys between
         psd[20] = 10.0;
-        psd[19] = 0.1; psd[21] = 0.1;
+        psd[19] = 0.1;
+        psd[21] = 0.1;
         psd[40] = 20.0;
-        psd[39] = 0.1; psd[41] = 0.1;
+        psd[39] = 0.1;
+        psd[41] = 0.1;
         let peaks = SpectralEstimation::find_peaks(&freqs, &psd, 1.0);
-        assert_eq!(peaks.len(), 2, "Should find 2 peaks, found {}: {:?}", peaks.len(), peaks);
-        assert!((peaks[0].0 - 400.0).abs() < 1e-10, "Strongest peak at 400 Hz");
+        assert_eq!(
+            peaks.len(),
+            2,
+            "Should find 2 peaks, found {}: {:?}",
+            peaks.len(),
+            peaks
+        );
+        assert!(
+            (peaks[0].0 - 400.0).abs() < 1e-10,
+            "Strongest peak at 400 Hz"
+        );
         assert!((peaks[1].0 - 200.0).abs() < 1e-10, "Second peak at 200 Hz");
     }
 
@@ -219,7 +252,10 @@ mod tests {
         let bin = 25; // Within first half (n/2 = 50)
         psd[bin] = 1.0; // All power at 250 Hz
         let centroid = SpectralEstimation::spectral_centroid(&freqs, &psd);
-        assert!((centroid - 250.0).abs() < 1e-10, "Centroid should be 250: {centroid}");
+        assert!(
+            (centroid - 250.0).abs() < 1e-10,
+            "Centroid should be 250: {centroid}"
+        );
     }
 
     #[test]
