@@ -55,7 +55,18 @@ impl ZTransform {
             .iter()
             .position(|&x| x != 0.0)
             .unwrap_or(signal.len());
-        Self::find_roots(&signal[first..])
+        // Each trailing zero is a zero at the origin; taking them out first
+        // keeps the iteration away from a repeated root.
+        let last = signal
+            .iter()
+            .rposition(|&x| x != 0.0)
+            .map_or(first, |i| i + 1);
+        let mut roots = Self::find_roots(&signal[first..last]);
+        roots.resize(
+            roots.len() + (signal.len() - last).min(500),
+            Complex64::new(0.0, 0.0),
+        );
+        roots
     }
 
     /// Roots of `c[0] z^d + ... + c[d]`, with `c[0]` not zero.

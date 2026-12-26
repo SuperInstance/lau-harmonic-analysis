@@ -111,8 +111,10 @@ impl SpectralEstimation {
         let n = psd.len();
         let half = n / 2; // Only look at first half (positive frequencies)
 
-        for i in 1..half.saturating_sub(1) {
-            if psd[i] > psd[i - 1] && psd[i] > psd[i + 1] && psd[i] > min_peak_height {
+        // Up to and including the middle (Nyquist) bin, whose upper neighbour
+        // mirrors the lower one.
+        for i in 1..(half + 1).min(n) {
+            if psd[i] > psd[i - 1] && psd[i] > psd[(i + 1) % n] && psd[i] > min_peak_height {
                 peaks.push((freqs[i], psd[i]));
             }
         }

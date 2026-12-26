@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- `find_peaks` reaches the Nyquist bin and the one below it; a tone there had no peak and a periodicity score of 0.
+- `ZTransform::zeros` handles a signal that ends in zeros; it could return NaN for every zero.
+- README describes the inverse Laplace method in use.
+
 ## 0.2.0
 
 - `fft` works for any length; it panicked or was wrong when the length was not a power of two.
