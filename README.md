@@ -1,5 +1,7 @@
 # lau-harmonic-analysis
 
+**Signal-processing routines for sampled data**: the discrete, numerical side of harmonic analysis.
+
 A Rust library for **harmonic analysis** — Fourier series, DFT/FFT, Fourier transform properties (convolution theorem, Plancherel, uncertainty principle), windowing functions, Laplace and Z transforms, Haar wavelets, spectral estimation (periodogram, Welch's method), and signal analysis (autocorrelation, period detection, pattern extraction).
 
 Built on [nalgebra](https://nalgebra.org) for linear algebra, [num-complex](https://docs.rs/num-complex) for complex arithmetic, and [serde](https://serde.rs) for serialization.
@@ -12,7 +14,7 @@ This crate implements the core tools of harmonic analysis — the mathematics of
 - Compute the **DFT** and **FFT** (radix-2 Cooley-Tukey) with roundtrip guarantees
 - Perform **convolution** (naive and FFT-based) and verify the convolution theorem
 - Apply **windowing functions** (Hamming, Hann, Blackman, Gaussian) and compute ENBW
-- Compute numerical **Laplace transforms** (trapezoidal integration) and **inverse Laplace** (Gaver-Stehfest)
+- Compute numerical **Laplace transforms** (trapezoidal integration) and **inverse Laplace** (fixed Talbot)
 - Evaluate the **Z-transform** on the unit circle, find zeros, compute group delay
 - Perform **Haar wavelet** decomposition, multi-resolution analysis, and denoising
 - Estimate **power spectral density** via periodogram and Welch's method
@@ -88,9 +90,9 @@ let result = LaplaceTransform::transform(
 println!("L{{e^-2t}}(3) = {:.4} (expected 0.2)", result.re);
 
 // --- Welch's PSD ---
-let signal: Vec<f64> = (0..1024).map(|i| (2.0 * std::f64::consts::PI * 50.0 * i as f64 / 44100.0).sin()).collect();
+let signal: Vec<f64> = (0..1024).map(|i| (2.0 * std::f64::consts::PI * 5000.0 * i as f64 / 44100.0).sin()).collect();
 let (freqs, psd) = SpectralEstimation::welch(&signal, 44100.0, 256, 128);
-let peaks = SpectralEstimation::find_peaks(&freqs, &psd, 1.0);
+let peaks = SpectralEstimation::find_peaks(&freqs, &psd, 0.0);
 println!("Dominant frequency: {:.1} Hz", peaks[0].0);
 
 // --- Haar Wavelet ---
@@ -124,7 +126,7 @@ println!("Periodicity: {:.2}, Period: {:?}", analysis.periodicity_score, analysi
 |--------|-------------|
 | `dft(signal)` | O(N²) discrete Fourier transform |
 | `idft(spectrum)` | Inverse DFT |
-| `fft(signal)` | O(N log N) radix-2 Cooley-Tukey FFT |
+| `fft(signal)` | O(N log N) FFT, any length (radix-2, else Bluestein) |
 | `ifft(spectrum)` | Inverse FFT |
 | `power_spectrum(signal)` | |X[k]|² |
 | `frequency_bins(n, sample_rate)` | Frequency labels for each bin |
@@ -160,7 +162,7 @@ println!("Periodicity: {:.2}, Period: {:?}", analysis.periodicity_score, analysi
 | Method | Description |
 |--------|-------------|
 | `transform(f, s, t_max, n_steps)` | Numerical forward transform (trapezoidal) |
-| `inverse_transform(F, t, n_terms)` | Inverse via Gaver-Stehfest |
+| `inverse_transform(F, t, n_terms)` | Inverse by fixed Talbot; not for fast oscillation or delays |
 | `unit_step(s)` | L{u(t)} = 1/s |
 | `exponential(s, a)` | L{e⁻ᵃᵗ} = 1/(s+a) |
 | `cosine(s, ω)` | L{cos ωt} = s/(s²+ω²) |
@@ -186,7 +188,7 @@ println!("Periodicity: {:.2}, Period: {:?}", analysis.periodicity_score, analysi
 |--------|-------------|
 | `haar_dwt(signal)` | Multi-level discrete Haar wavelet transform |
 | `haar_idwt(approx, details)` | Inverse DWT |
-| `multiresolution(signal)` | Level-by-level reconstruction |
+| `multiresolution(signal)` | Detail parts and the approximation; they add up to the signal |
 | `wavelet_energy(signal)` | Energy per decomposition level |
 | `denoise(signal, threshold)` | Soft-threshold denoising |
 

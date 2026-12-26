@@ -1,10 +1,11 @@
 [package]
 name = "lau-harmonic-analysis"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-harmonic-analysis"
 description = "Harmonic analysis library: Fourier series, DFT/FFT, transforms, wavelets, and spectral estimation"
+exclude = ["AGENT.md", "memory/", ".github/"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

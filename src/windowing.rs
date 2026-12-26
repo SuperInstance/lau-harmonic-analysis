@@ -6,6 +6,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Windowing;
 
+/// Longest window made; longer requests give an empty one.
+const MAX_LEN: usize = 1 << 24;
+
 impl Windowing {
     /// Apply a window function to a signal.
     pub fn apply(signal: &[f64], window: &[f64]) -> Vec<f64> {
@@ -18,6 +21,15 @@ impl Windowing {
 
     /// Hamming window: w(n) = 0.54 - 0.46 * cos(2πn/(N-1))
     pub fn hamming(n: usize) -> Vec<f64> {
+        if n > MAX_LEN {
+            return Vec::new();
+        }
+        if n == 1 {
+            return vec![1.0];
+        }
+        if n == 0 {
+            return Vec::new();
+        }
         Self::symmetric_window(
             n,
             |alpha, beta, _, n_norm| alpha - beta * (2.0 * std::f64::consts::PI * n_norm).cos(),
@@ -28,6 +40,15 @@ impl Windowing {
 
     /// Hann (Hanning) window: w(n) = 0.5 * (1 - cos(2πn/(N-1)))
     pub fn hann(n: usize) -> Vec<f64> {
+        if n > MAX_LEN {
+            return Vec::new();
+        }
+        if n == 1 {
+            return vec![1.0];
+        }
+        if n == 0 {
+            return Vec::new();
+        }
         (0..n)
             .map(|i| 0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / (n - 1) as f64).cos()))
             .collect()
@@ -35,6 +56,15 @@ impl Windowing {
 
     /// Blackman window: w(n) = a0 - a1*cos(2πn/(N-1)) + a2*cos(4πn/(N-1))
     pub fn blackman(n: usize) -> Vec<f64> {
+        if n > MAX_LEN {
+            return Vec::new();
+        }
+        if n == 1 {
+            return vec![1.0];
+        }
+        if n == 0 {
+            return Vec::new();
+        }
         let a0 = 0.42;
         let a1 = 0.5;
         let a2 = 0.08;
@@ -49,6 +79,18 @@ impl Windowing {
 
     /// Gaussian window: w(n) = exp(-0.5 * ((n - (N-1)/2) / (σ*(N-1)/2))^2)
     pub fn gaussian(n: usize, sigma: f64) -> Vec<f64> {
+        if n > MAX_LEN {
+            return Vec::new();
+        }
+        if n == 1 {
+            return vec![1.0];
+        }
+        if n == 0 {
+            return Vec::new();
+        }
+        if sigma.is_nan() || sigma <= 0.0 {
+            return vec![f64::NAN; n];
+        }
         let center = (n - 1) as f64 / 2.0;
         let denom = sigma * center;
         (0..n)
@@ -61,6 +103,9 @@ impl Windowing {
 
     /// Rectangular (no) window.
     pub fn rectangular(n: usize) -> Vec<f64> {
+        if n > MAX_LEN {
+            return Vec::new();
+        }
         vec![1.0; n]
     }
 
@@ -81,16 +126,16 @@ impl Windowing {
     /// Compute the scalloping loss of a window (worst-case processing loss).
     pub fn scalloping_loss(window: &[f64]) -> f64 {
         let sum_w: f64 = window.iter().sum();
-        let n = window.len();
-        // Evaluate DTFT at half-bin offset
-        let half_bin: f64 = window
-            .iter()
-            .enumerate()
-            .map(|(i, &w)| {
-                w * (std::f64::consts::PI * (i as f64 - (n - 1) as f64 / 2.0) / n as f64).cos()
-            })
-            .sum();
-        (half_bin / sum_w).abs()
+        let n = window.len() as f64;
+        // Response half a bin off a peak, relative to the peak.
+        let (mut re, mut im) = (0.0, 0.0);
+        for (i, &w) in window.iter().enumerate() {
+            let angle = std::f64::consts::PI * i as f64 / n;
+            re += w * angle.cos();
+            im += w * angle.sin();
+        }
+
+        (f64::hypot(re, im) / sum_w).abs()
     }
 
     fn symmetric_window<F: Fn(f64, f64, f64, f64) -> f64>(

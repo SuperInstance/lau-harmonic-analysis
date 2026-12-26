@@ -12,9 +12,9 @@ impl Wavelet {
     ///  -1 for 0.5 ≤ t < 1
     ///   0 otherwise
     pub fn haar_wavelet(t: f64) -> f64 {
-        if t >= 0.0 && t < 0.5 {
+        if (0.0..0.5).contains(&t) {
             1.0
-        } else if t >= 0.5 && t < 1.0 {
+        } else if (0.5..1.0).contains(&t) {
             -1.0
         } else {
             0.0
@@ -25,7 +25,7 @@ impl Wavelet {
     ///   1 for 0 ≤ t < 1
     ///   0 otherwise
     pub fn haar_scaling(t: f64) -> f64 {
-        if t >= 0.0 && t < 1.0 {
+        if (0.0..1.0).contains(&t) {
             1.0
         } else {
             0.0
@@ -69,6 +69,9 @@ impl Wavelet {
         let mut current = approx.to_vec();
 
         for detail in details.iter().rev() {
+            if detail.len() != current.len() {
+                return Vec::new();
+            }
             let mut next = Vec::with_capacity(current.len() * 2);
             for i in 0..current.len() {
                 let a = current[i];
@@ -85,32 +88,21 @@ impl Wavelet {
     /// Multi-resolution analysis: decompose signal into levels and reconstruct
     /// each level contribution.
     pub fn multiresolution(signal: &[f64]) -> Vec<Vec<f64>> {
-        let n = signal.len();
         let levels = Self::haar_dwt(signal);
-
-        let mut contributions = Vec::new();
-        let mut base_approx = levels.last().unwrap().0.clone();
-
-        // Reconstruct level by level
-        for level_idx in 0..levels.len() {
-            let details_to_use: Vec<Vec<f64>> = levels[..=level_idx]
-                .iter()
-                .map(|(_, d)| d.clone())
-                .collect();
-            let reconstructed = Self::haar_idwt(&base_approx, &details_to_use);
-            // Trim or pad to original length
-            let contrib: Vec<f64> = reconstructed.iter().take(n).cloned().collect();
-            let mut padded = contrib;
-            padded.resize(n, 0.0);
-            contributions.push(padded);
-
-            // For next level, we use the approximation from this level
-            if level_idx + 1 < levels.len() {
-                base_approx = levels[level_idx].0.clone();
-            }
-        }
-
-        contributions
+        let Some((coarsest, _)) = levels.last() else {
+            return Vec::new();
+        };
+        let zeros: Vec<Vec<f64>> = levels.iter().map(|(_, d)| vec![0.0; d.len()]).collect();
+        let no_approx = vec![0.0; coarsest.len()];
+        let mut parts: Vec<Vec<f64>> = (0..levels.len())
+            .map(|level| {
+                let mut details = zeros.clone();
+                details[level] = levels[level].1.clone();
+                Self::haar_idwt(&no_approx, &details)
+            })
+            .collect();
+        parts.push(Self::haar_idwt(coarsest, &zeros));
+        parts
     }
 
     /// Compute wavelet energy at each decomposition level.
@@ -126,8 +118,12 @@ impl Wavelet {
     /// Uses soft thresholding: sign(x) * max(|x| - threshold, 0)
     pub fn denoise(signal: &[f64], threshold: f64) -> Vec<f64> {
         let levels = Self::haar_dwt(signal);
-        if levels.is_empty() {
+        if signal.len() == 1 && threshold >= 0.0 {
             return signal.to_vec();
+        }
+        // Empty for a length that is not a power of two, or a bad threshold.
+        if levels.is_empty() || threshold.is_nan() || threshold < 0.0 {
+            return Vec::new();
         }
 
         let final_approx = levels.last().unwrap().0.clone();

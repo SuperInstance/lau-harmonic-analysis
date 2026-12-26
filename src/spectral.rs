@@ -42,6 +42,15 @@ impl SpectralEstimation {
         segment_length: usize,
         overlap: usize,
     ) -> (Vec<f64>, Vec<f64>) {
+        // Empty result for a segment that does not fit, or no step forward.
+        if segment_length == 0
+            || segment_length > signal.len()
+            || overlap >= segment_length
+            || sample_rate.is_nan()
+            || sample_rate <= 0.0
+        {
+            return (Vec::new(), Vec::new());
+        }
         let nfft = if Dft::is_power_of_2(segment_length) {
             segment_length
         } else {
@@ -108,7 +117,7 @@ impl SpectralEstimation {
             }
         }
 
-        peaks.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+        peaks.sort_by(|a, b| b.1.total_cmp(&a.1));
         peaks
     }
 
@@ -130,13 +139,14 @@ impl SpectralEstimation {
     /// Compute spectral centroid (center of mass of the spectrum).
     pub fn spectral_centroid(freqs: &[f64], psd: &[f64]) -> f64 {
         let half = freqs.len() / 2;
-        let total_power: f64 = psd[..half].iter().sum();
-        if total_power < 1e-30 {
-            return 0.0;
+        let total_power: f64 = psd.iter().take(half + 1).sum();
+        if total_power.is_nan() || total_power <= 0.0 {
+            return f64::NAN;
         }
-        freqs[..half]
+        freqs
             .iter()
-            .zip(psd[..half].iter())
+            .take(half + 1)
+            .zip(psd)
             .map(|(f, p)| f * p)
             .sum::<f64>()
             / total_power
@@ -146,13 +156,14 @@ impl SpectralEstimation {
     pub fn spectral_bandwidth(freqs: &[f64], psd: &[f64]) -> f64 {
         let centroid = Self::spectral_centroid(freqs, psd);
         let half = freqs.len() / 2;
-        let total_power: f64 = psd[..half].iter().sum();
-        if total_power < 1e-30 {
-            return 0.0;
+        let total_power: f64 = psd.iter().take(half + 1).sum();
+        if total_power.is_nan() || total_power <= 0.0 {
+            return f64::NAN;
         }
-        let variance = freqs[..half]
+        let variance = freqs
             .iter()
-            .zip(psd[..half].iter())
+            .take(half + 1)
+            .zip(psd)
             .map(|(f, p)| (f - centroid).powi(2) * p)
             .sum::<f64>()
             / total_power;
@@ -167,7 +178,7 @@ mod tests {
     #[test]
     fn test_periodogram_dc() {
         let signal = vec![5.0; 128];
-        let (freqs, psd) = SpectralEstimation::periodogram(&signal, 1000.0);
+        let (_, psd) = SpectralEstimation::periodogram(&signal, 1000.0);
         // DC bin should dominate
         assert!(psd[0] > psd[1], "DC should dominate");
         assert!(psd[0] > 0.0);

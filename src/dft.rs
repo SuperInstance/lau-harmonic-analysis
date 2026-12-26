@@ -15,8 +15,9 @@ impl Dft {
         for k in 0..n {
             let mut sum = Complex64::new(0.0, 0.0);
             for (j, &x) in signal.iter().enumerate() {
-                let angle = -2.0 * std::f64::consts::PI * k as f64 * j as f64 / n as f64;
-                sum += x * Complex64::from_polar(1.0, angle);
+                // Reducing k*j modulo n keeps the angle small and accurate.
+                let turn = (k as u128 * j as u128 % n as u128) as f64 / n as f64;
+                sum += x * Complex64::from_polar(1.0, -2.0 * std::f64::consts::PI * turn);
             }
             result.push(sum);
         }
@@ -35,25 +36,57 @@ impl Dft {
     /// Returns the DFT of the input.
     pub fn fft(signal: &[Complex64]) -> Vec<Complex64> {
         let n = signal.len();
-        if n == 1 {
+        if n <= 1 {
             return signal.to_vec();
         }
-        if n == 2 {
-            return vec![signal[0] + signal[1], signal[0] - signal[1]];
+        if n.is_power_of_two() {
+            return Self::radix2(signal);
         }
-        // Bit-reversal permutation + iterative butterfly
+        // Bluestein: any length as a convolution of power-of-two length.
+        let size = (2 * n - 1).next_power_of_two();
+        let chirp: Vec<Complex64> = (0..n)
+            .map(|k| {
+                let turn = (k as u128 * k as u128 % (2 * n) as u128) as f64 / n as f64;
+                Complex64::from_polar(1.0, -std::f64::consts::PI * turn)
+            })
+            .collect();
+        let mut a = vec![Complex64::new(0.0, 0.0); size];
+        let mut b = vec![Complex64::new(0.0, 0.0); size];
+        for k in 0..n {
+            a[k] = signal[k] * chirp[k];
+            b[k] = chirp[k].conj();
+            if k > 0 {
+                b[size - k] = chirp[k].conj();
+            }
+        }
+        let product: Vec<Complex64> = Self::radix2(&a)
+            .iter()
+            .zip(Self::radix2(&b))
+            .map(|(x, y)| (x * y).conj())
+            .collect();
+        let back = Self::radix2(&product);
+        (0..n)
+            .map(|k| back[k].conj() / size as f64 * chirp[k])
+            .collect()
+    }
+
+    fn radix2(signal: &[Complex64]) -> Vec<Complex64> {
+        let n = signal.len();
         let mut x = Self::bit_reverse_copy(signal);
         let mut m = 1usize;
         while m < n {
-            let wm = Complex64::from_polar(1.0, -std::f64::consts::PI / m as f64);
+            let twiddles: Vec<Complex64> = (0..m)
+                .map(|j| {
+                    let angle = -std::f64::consts::PI * j as f64 / m as f64;
+                    Complex64::from_polar(1.0, angle)
+                })
+                .collect();
             for k in (0..n).step_by(2 * m) {
-                let mut w = Complex64::new(1.0, 0.0);
-                for j in 0..m {
+                for (j, w) in twiddles.iter().enumerate() {
                     let t = w * x[k + j + m];
                     let u = x[k + j];
                     x[k + j] = u + t;
                     x[k + j + m] = u - t;
-                    w *= wm;
                 }
             }
             m *= 2;
@@ -74,9 +107,8 @@ impl Dft {
         let n = signal.len();
         let bits = (n as f64).log2() as usize;
         let mut result = vec![Complex64::new(0.0, 0.0); n];
-        for i in 0..n {
-            let j = Self::reverse_bits(i, bits);
-            result[j] = signal[i];
+        for (i, &x) in signal.iter().enumerate() {
+            result[Self::reverse_bits(i, bits)] = x;
         }
         result
     }
@@ -99,6 +131,9 @@ impl Dft {
 
     /// Compute the frequency bins for a signal of length `n` with sample rate `fs`.
     pub fn frequency_bins(n: usize, fs: f64) -> Vec<f64> {
+        if n > 1 << 24 {
+            return Vec::new();
+        }
         (0..n).map(|k| k as f64 * fs / n as f64).collect()
     }
 
@@ -109,13 +144,10 @@ impl Dft {
 
     /// Pad signal to next power of 2 with zeros.
     pub fn zero_pad_to_power_of_2(signal: &[Complex64]) -> Vec<Complex64> {
-        let n = signal.len();
-        if Self::is_power_of_2(n) {
-            return signal.to_vec();
-        }
-        let next_pow2 = 1 << ((n as f64).log2().ceil() as usize);
         let mut padded = signal.to_vec();
-        padded.resize(next_pow2, Complex64::new(0.0, 0.0));
+        if !signal.is_empty() {
+            padded.resize(signal.len().next_power_of_two(), Complex64::new(0.0, 0.0));
+        }
         padded
     }
 }

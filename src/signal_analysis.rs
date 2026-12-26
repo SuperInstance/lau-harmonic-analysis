@@ -53,6 +53,9 @@ impl SignalAnalysis {
         let peaks = SpectralEstimation::find_peaks(&freqs, &psd, min_peak);
 
         // Convert peaks to patterns
+        let complex_signal: Vec<Complex64> =
+            signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
+        let spectrum = Dft::fft(&Dft::zero_pad_to_power_of_2(&complex_signal));
         let patterns: Vec<PeriodicPattern> = peaks
             .iter()
             .map(|&(freq, power)| {
@@ -63,10 +66,7 @@ impl SignalAnalysis {
                 };
                 let strength = if max_psd > 0.0 { power / max_psd } else { 0.0 };
                 // Estimate phase from DFT
-                let complex_signal: Vec<Complex64> =
-                    signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
-                let spectrum = Dft::fft(&complex_signal);
-                let bin = (freq * signal.len() as f64 / sample_rate).round() as usize;
+                let bin = (freq * spectrum.len() as f64 / sample_rate).round() as usize;
                 let phase = if bin < spectrum.len() {
                     spectrum[bin].arg()
                 } else {
@@ -86,7 +86,8 @@ impl SignalAnalysis {
         let dominant_period = patterns.first().map(|p| p.period);
 
         // 3. Periodicity score: ratio of peak power to total power
-        let total_power: f64 = psd.iter().sum();
+        // Power up to the Nyquist frequency, where the peaks are looked for.
+        let total_power: f64 = psd.iter().take(psd.len() / 2 + 1).sum();
         let peak_power: f64 = patterns.iter().map(|p| p.strength * max_psd).sum();
         let periodicity_score = if total_power > 0.0 {
             (peak_power / total_power).min(1.0)
@@ -110,6 +111,12 @@ impl SignalAnalysis {
         // 5. Spectral centroid
         let spectral_centroid = SpectralEstimation::spectral_centroid(&freqs, &psd);
 
+        let usable = !signal.is_empty()
+            && sample_rate > 0.0
+            && sample_rate.is_finite()
+            && signal.iter().all(|x| x.is_finite());
+        let periodicity_score = if usable { periodicity_score } else { f64::NAN };
+
         BehaviorAnalysis {
             patterns,
             dominant_period,
@@ -121,7 +128,7 @@ impl SignalAnalysis {
 
     /// Generate a synthetic agent behavior signal with known periodicity.
     pub fn synthetic_behavior(n: usize, period: usize, noise_level: f64) -> Vec<f64> {
-        (0..n)
+        (0..n.min(1 << 24))
             .map(|i| {
                 let base = (2.0 * std::f64::consts::PI * i as f64 / period as f64).sin();
                 let noise = if noise_level > 0.0 {
@@ -142,7 +149,8 @@ impl SignalAnalysis {
         let var: f64 = centered.iter().map(|x| x * x).sum();
 
         if var < 1e-30 {
-            return vec![1.0; n];
+            // A constant signal has no autocorrelation.
+            return vec![f64::NAN; n];
         }
 
         (0..n)
@@ -162,15 +170,11 @@ impl SignalAnalysis {
 
         // Skip first few samples, find first peak above threshold
         let min_lag = 2;
-        for i in min_lag..n.saturating_sub(1) {
-            if autocorr[i] > threshold
+        (min_lag..n.saturating_sub(1)).find(|&i| {
+            autocorr[i] > threshold
                 && autocorr[i] > autocorr[i - 1]
                 && autocorr[i] >= autocorr[i + 1]
-            {
-                return Some(i);
-            }
-        }
-        None
+        })
     }
 }
 

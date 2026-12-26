@@ -21,6 +21,14 @@ impl FourierSeries {
     /// `n_harmonics` is the number of harmonics to compute (excluding DC).
     pub fn from_samples(samples: &[f64], period: f64, n_harmonics: usize) -> Self {
         let n = samples.len() as f64;
+        if samples.is_empty() || n_harmonics > 1 << 20 || !(period.is_finite() && period > 0.0) {
+            return FourierSeries {
+                a0: f64::NAN,
+                a_coeffs: Vec::new(),
+                b_coeffs: Vec::new(),
+                period,
+            };
+        }
         let a0 = 2.0 * samples.iter().sum::<f64>() / n;
         let mut a_coeffs = Vec::with_capacity(n_harmonics);
         let mut b_coeffs = Vec::with_capacity(n_harmonics);
@@ -33,8 +41,15 @@ impl FourierSeries {
                 a_k += x_j * (2.0 * std::f64::consts::PI * k as f64 * t / period).cos();
                 b_k += x_j * (2.0 * std::f64::consts::PI * k as f64 * t / period).sin();
             }
-            a_coeffs.push(2.0 * a_k / n);
-            b_coeffs.push(2.0 * b_k / n);
+            // Above half the sample count a harmonic cannot be told from a lower
+            // one (NaN); at exactly half only the cosine part is seen.
+            let (a, b) = match (2 * k).cmp(&samples.len()) {
+                std::cmp::Ordering::Less => (2.0 * a_k / n, 2.0 * b_k / n),
+                std::cmp::Ordering::Equal => (a_k / n, 0.0),
+                std::cmp::Ordering::Greater => (f64::NAN, f64::NAN),
+            };
+            a_coeffs.push(a);
+            b_coeffs.push(b);
         }
 
         FourierSeries {

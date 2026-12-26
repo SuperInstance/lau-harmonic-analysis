@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.2.0
+
+- `fft` works for any length; it panicked or was wrong when the length was not a power of two.
+- Inverse Laplace returned numbers such as 7e7 for 1/s; it now uses the fixed Talbot method.
+- Z-transform zeros were the reciprocals of the right ones.
+- `multiresolution` panicked; it now returns the detail parts and the approximation, which add up to the signal.
+- Cross-correlation dropped negative lags when padding was needed.
+- Uncertainty measures frequencies above half the sample rate as negative.
+- The periodicity score of a pure tone is near 1, not 0.5; peak search and spectral centroid reach the Nyquist bin.
+- Empty, constant, aliased or impossible input gives NaN or an empty result instead of a panic or a plausible number.

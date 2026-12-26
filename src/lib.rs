@@ -3,6 +3,8 @@
 //! Harmonic analysis library implementing Fourier series, discrete/coroutine Fourier transforms,
 //! windowing functions, Laplace/Z transforms, wavelet analysis, and spectral estimation.
 
+#![cfg_attr(test, allow(clippy::needless_range_loop, unused_variables))]
+
 pub mod dft;
 pub mod fourier_series;
 pub mod fourier_transform;
