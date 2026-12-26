@@ -15,6 +15,9 @@ impl LaplaceTransform {
     where
         F: Fn(f64) -> f64,
     {
+        if n_steps == 0 || n_steps > 100_000_000 {
+            return Complex64::new(f64::NAN, f64::NAN);
+        }
         let dt = t_max / n_steps as f64;
         let mut sum = Complex64::new(0.0, 0.0);
 
@@ -27,78 +30,28 @@ impl LaplaceTransform {
         sum
     }
 
-    /// Numerical inverse Laplace transform using the Euler method (Talbot inversion).
-    /// Returns f(t) at the specified time `t`.
-    /// `n_terms` is the number of terms in the series expansion.
+    /// Numerical inverse at `t > 0` by the fixed Talbot method (Abate and Valkó,
+    /// 2004), with `n_terms` limited to 8..=24. It assumes the singularities of
+    /// `F` are not far from the real axis compared with `1 / t`: a fast
+    /// oscillation or a delay gives a wrong number, and this is not detected.
     pub fn inverse_transform<F>(f_laplace: F, t: f64, n_terms: usize) -> f64
     where
         F: Fn(Complex64) -> Complex64,
     {
-        // Talbot's method for numerical inversion
-        let r = 2.0 * n_terms as f64 / (5.0 * t);
-        let mut sum = Complex64::new(0.0, 0.0);
-
-        for k in 0..n_terms {
-            let theta = std::f64::consts::PI * k as f64 / n_terms as f64;
-            let s = Complex64::new(r * theta.cos(), r * theta.sin());
-            let ds_dtheta = Complex64::new(-r * theta.sin(), r * theta.cos());
-
-            if k == 0 {
-                sum += f_laplace(s) * ds_dtheta;
-            } else {
-                sum += f_laplace(s) * ds_dtheta * Complex64::new(0.0, -1.0) * theta.sin();
-            }
+        if !(t.is_finite() && t > 0.0) {
+            return f64::NAN;
         }
-
-        let result = (sum / (std::f64::consts::PI * Complex64::new(0.0, 1.0))).re * r / (n_terms as f64 * 2.0);
-        // Simplified approach: use Gaver-Stehfest
-        Self::stehfest(f_laplace, t, n_terms.min(20))
-    }
-
-    /// Gaver-Stehfest algorithm for inverse Laplace transform.
-    fn stehfest<F>(f_laplace: F, t: f64, n: usize) -> f64
-    where
-        F: Fn(Complex64) -> Complex64,
-    {
-        let ln2_over_t = std::f64::consts::LN_2 / t;
-        let mut result = 0.0;
-
-        for i in 1..=n {
-            let v_i = Self::stehfest_weight(i, n);
-            let s = Complex64::new(i as f64 * ln2_over_t, 0.0);
-            result += v_i * f_laplace(s).re;
+        let m = n_terms.clamp(8, 24);
+        let r = 2.0 * m as f64 / (5.0 * t);
+        let mut sum = 0.5 * (f_laplace(Complex64::new(r, 0.0)) * (r * t).exp()).re;
+        for k in 1..m {
+            let theta = std::f64::consts::PI * k as f64 / m as f64;
+            let cot = theta.cos() / theta.sin();
+            let s = Complex64::new(r * theta * cot, r * theta);
+            let sigma = theta + (theta * cot - 1.0) * cot;
+            sum += ((s * t).exp() * f_laplace(s) * Complex64::new(1.0, sigma)).re;
         }
-
-        result * ln2_over_t
-    }
-
-    /// Compute Stehfest weights.
-    fn stehfest_weight(i: usize, n: usize) -> f64 {
-        let k_max = ((i as f64) / 2.0).floor() as usize;
-        let k_min = ((i as f64 + 1.0) / 2.0).floor() as usize;
-        let mut sum = 0.0;
-
-        for k in (k_min - 1)..k_max.min(n) {
-            let binom = Self::binomial(n, k + 1);
-            let sign = if (i as isize - k as isize - 1) % 2 == 0 { 1.0 } else { -1.0 };
-            let power = (k + 1) as f64;
-            let term = sign * power.powi(i as i32) * binom;
-            let inner_binom = Self::binomial(2 * k + 1, k);
-            sum += term * inner_binom;
-        }
-
-        let factorial_n = Self::factorial(n);
-        let sign2 = if n % 2 == 0 { 1.0 } else { -1.0 };
-        sign2 * sum / factorial_n
-    }
-
-    fn binomial(n: usize, k: usize) -> f64 {
-        if k > n { return 0.0; }
-        Self::factorial(n) / (Self::factorial(k) * Self::factorial(n - k))
-    }
-
-    fn factorial(n: usize) -> f64 {
-        (1..=n).fold(1.0, |acc, x| acc * x as f64)
+        sum * r / m as f64
     }
 
     /// Common transform: unit step u(t) → 1/s
@@ -134,12 +87,7 @@ mod tests {
 
     #[test]
     fn test_laplace_unit_step() {
-        let result = LaplaceTransform::transform(
-            |_| 1.0,
-            Complex64::new(1.0, 0.0),
-            50.0,
-            10000,
-        );
+        let result = LaplaceTransform::transform(|_| 1.0, Complex64::new(1.0, 0.0), 50.0, 10000);
         // L{1} at s=1 should be 1/1 = 1.0
         assert!((result.re - 1.0).abs() < 0.05, "Unit step: {}", result.re);
     }
@@ -147,12 +95,8 @@ mod tests {
     #[test]
     fn test_laplace_exponential() {
         let a = 2.0;
-        let result = LaplaceTransform::transform(
-            |t| (-a * t).exp(),
-            Complex64::new(3.0, 0.0),
-            20.0,
-            10000,
-        );
+        let result =
+            LaplaceTransform::transform(|t| (-a * t).exp(), Complex64::new(3.0, 0.0), 20.0, 10000);
         // L{e^(-2t)} at s=3 should be 1/(3+2) = 0.2
         assert!((result.re - 0.2).abs() < 0.01, "Exponential: {}", result.re);
     }
@@ -176,7 +120,7 @@ mod tests {
         // Unit step: 1/s = 0.5
         assert!((LaplaceTransform::unit_step(s).re - 0.5).abs() < 1e-10);
         // Exponential a=1: 1/(s+1) = 1/3
-        assert!((LaplaceTransform::exponential(s, 1.0).re - 1.0/3.0).abs() < 1e-10);
+        assert!((LaplaceTransform::exponential(s, 1.0).re - 1.0 / 3.0).abs() < 1e-10);
         // Cosine ω=1: s/(s²+1) = 2/5
         assert!((LaplaceTransform::cosine(s, 1.0).re - 0.4).abs() < 1e-10);
         // Sine ω=1: 1/(s²+1) = 0.2

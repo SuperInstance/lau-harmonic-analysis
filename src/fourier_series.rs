@@ -21,6 +21,14 @@ impl FourierSeries {
     /// `n_harmonics` is the number of harmonics to compute (excluding DC).
     pub fn from_samples(samples: &[f64], period: f64, n_harmonics: usize) -> Self {
         let n = samples.len() as f64;
+        if samples.is_empty() || n_harmonics > 1 << 20 || !(period.is_finite() && period > 0.0) {
+            return FourierSeries {
+                a0: f64::NAN,
+                a_coeffs: Vec::new(),
+                b_coeffs: Vec::new(),
+                period,
+            };
+        }
         let a0 = 2.0 * samples.iter().sum::<f64>() / n;
         let mut a_coeffs = Vec::with_capacity(n_harmonics);
         let mut b_coeffs = Vec::with_capacity(n_harmonics);
@@ -33,11 +41,23 @@ impl FourierSeries {
                 a_k += x_j * (2.0 * std::f64::consts::PI * k as f64 * t / period).cos();
                 b_k += x_j * (2.0 * std::f64::consts::PI * k as f64 * t / period).sin();
             }
-            a_coeffs.push(2.0 * a_k / n);
-            b_coeffs.push(2.0 * b_k / n);
+            // Above half the sample count a harmonic cannot be told from a lower
+            // one (NaN); at exactly half only the cosine part is seen.
+            let (a, b) = match (2 * k).cmp(&samples.len()) {
+                std::cmp::Ordering::Less => (2.0 * a_k / n, 2.0 * b_k / n),
+                std::cmp::Ordering::Equal => (a_k / n, 0.0),
+                std::cmp::Ordering::Greater => (f64::NAN, f64::NAN),
+            };
+            a_coeffs.push(a);
+            b_coeffs.push(b);
         }
 
-        FourierSeries { a0, a_coeffs, b_coeffs, period }
+        FourierSeries {
+            a0,
+            a_coeffs,
+            b_coeffs,
+            period,
+        }
     }
 
     /// Evaluate the Fourier series at time `t`.
@@ -55,11 +75,15 @@ impl FourierSeries {
     pub fn mse(&self, samples: &[f64]) -> f64 {
         let n = samples.len() as f64;
         let period = self.period;
-        let sum: f64 = samples.iter().enumerate().map(|(j, &x)| {
-            let t = j as f64 * period / n;
-            let diff = x - self.evaluate(t);
-            diff * diff
-        }).sum();
+        let sum: f64 = samples
+            .iter()
+            .enumerate()
+            .map(|(j, &x)| {
+                let t = j as f64 * period / n;
+                let diff = x - self.evaluate(t);
+                diff * diff
+            })
+            .sum();
         sum / n
     }
 
@@ -98,8 +122,12 @@ mod tests {
         let samples = vec![5.0; 64];
         let fs = FourierSeries::from_samples(&samples, 2.0 * std::f64::consts::PI, 3);
         assert!((fs.a0 - 10.0).abs() < 1e-10);
-        for a in &fs.a_coeffs { assert!(a.abs() < 1e-10, "a_coeff should be ~0"); }
-        for b in &fs.b_coeffs { assert!(b.abs() < 1e-10, "b_coeff should be ~0"); }
+        for a in &fs.a_coeffs {
+            assert!(a.abs() < 1e-10, "a_coeff should be ~0");
+        }
+        for b in &fs.b_coeffs {
+            assert!(b.abs() < 1e-10, "b_coeff should be ~0");
+        }
     }
 
     #[test]
@@ -107,10 +135,12 @@ mod tests {
         // f(t) = cos(t), period = 2π
         let n = 128;
         let period = 2.0 * std::f64::consts::PI;
-        let samples: Vec<f64> = (0..n).map(|j| {
-            let t = j as f64 * period / n as f64;
-            t.cos()
-        }).collect();
+        let samples: Vec<f64> = (0..n)
+            .map(|j| {
+                let t = j as f64 * period / n as f64;
+                t.cos()
+            })
+            .collect();
         let fs = FourierSeries::from_samples(&samples, period, 3);
         assert!((fs.a0).abs() < 1e-10, "a0 should be ~0");
         assert!((fs.a_coeffs[0] - 1.0).abs() < 1e-6, "a1 should be ~1");
@@ -122,10 +152,12 @@ mod tests {
     fn test_sine_function() {
         let n = 128;
         let period = 2.0 * std::f64::consts::PI;
-        let samples: Vec<f64> = (0..n).map(|j| {
-            let t = j as f64 * period / n as f64;
-            (3.0 * t).sin()
-        }).collect();
+        let samples: Vec<f64> = (0..n)
+            .map(|j| {
+                let t = j as f64 * period / n as f64;
+                (3.0 * t).sin()
+            })
+            .collect();
         let fs = FourierSeries::from_samples(&samples, period, 5);
         assert!((fs.b_coeffs[2] - 1.0).abs() < 1e-6, "b3 should be ~1");
     }
@@ -135,10 +167,16 @@ mod tests {
         // Square wave: odd harmonics only, amplitude 4/(nπ)
         let n = 256;
         let period = 2.0 * std::f64::consts::PI;
-        let samples: Vec<f64> = (0..n).map(|j| {
-            let t = j as f64 * period / n as f64;
-            if t < std::f64::consts::PI { 1.0 } else { -1.0 }
-        }).collect();
+        let samples: Vec<f64> = (0..n)
+            .map(|j| {
+                let t = j as f64 * period / n as f64;
+                if t < std::f64::consts::PI {
+                    1.0
+                } else {
+                    -1.0
+                }
+            })
+            .collect();
         let fs = FourierSeries::from_samples(&samples, period, 7);
         // b1 ≈ 4/π, b3 ≈ 4/(3π), etc.
         assert!((fs.b_coeffs[0] - 4.0 / std::f64::consts::PI).abs() < 0.05);
@@ -151,10 +189,12 @@ mod tests {
     fn test_parseval_theorem() {
         let n = 256;
         let period = 2.0 * std::f64::consts::PI;
-        let samples: Vec<f64> = (0..n).map(|j| {
-            let t = j as f64 * period / n as f64;
-            t.cos() + 0.5 * (2.0 * t).sin()
-        }).collect();
+        let samples: Vec<f64> = (0..n)
+            .map(|j| {
+                let t = j as f64 * period / n as f64;
+                t.cos() + 0.5 * (2.0 * t).sin()
+            })
+            .collect();
         let fs = FourierSeries::from_samples(&samples, period, 5);
         let error = fs.verify_parseval(&samples);
         assert!(error < 0.01, "Parseval's theorem error: {error}");
@@ -164,10 +204,12 @@ mod tests {
     fn test_evaluate_reconstruction() {
         let n = 128;
         let period = 2.0 * std::f64::consts::PI;
-        let samples: Vec<f64> = (0..n).map(|j| {
-            let t = j as f64 * period / n as f64;
-            t.cos() + (2.0 * t).sin()
-        }).collect();
+        let samples: Vec<f64> = (0..n)
+            .map(|j| {
+                let t = j as f64 * period / n as f64;
+                t.cos() + (2.0 * t).sin()
+            })
+            .collect();
         let fs = FourierSeries::from_samples(&samples, period, 4);
         // Mid-point check
         let t_mid = period / 4.0;
@@ -180,14 +222,23 @@ mod tests {
     fn test_convergence_more_harmonics() {
         let n = 256;
         let period = 2.0 * std::f64::consts::PI;
-        let samples: Vec<f64> = (0..n).map(|j| {
-            let t = j as f64 * period / n as f64;
-            if t < std::f64::consts::PI { 1.0 } else { -1.0 }
-        }).collect();
+        let samples: Vec<f64> = (0..n)
+            .map(|j| {
+                let t = j as f64 * period / n as f64;
+                if t < std::f64::consts::PI {
+                    1.0
+                } else {
+                    -1.0
+                }
+            })
+            .collect();
         let fs4 = FourierSeries::from_samples(&samples, period, 4);
         let fs16 = FourierSeries::from_samples(&samples, period, 16);
         let mse4 = fs4.mse(&samples);
         let mse16 = fs16.mse(&samples);
-        assert!(mse16 < mse4, "More harmonics should reduce MSE: {mse16} vs {mse4}");
+        assert!(
+            mse16 < mse4,
+            "More harmonics should reduce MSE: {mse16} vs {mse4}"
+        );
     }
 }

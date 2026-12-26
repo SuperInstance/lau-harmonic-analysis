@@ -15,8 +15,9 @@ impl Dft {
         for k in 0..n {
             let mut sum = Complex64::new(0.0, 0.0);
             for (j, &x) in signal.iter().enumerate() {
-                let angle = -2.0 * std::f64::consts::PI * k as f64 * j as f64 / n as f64;
-                sum += x * Complex64::from_polar(1.0, angle);
+                // Reducing k*j modulo n keeps the angle small and accurate.
+                let turn = (k as u128 * j as u128 % n as u128) as f64 / n as f64;
+                sum += x * Complex64::from_polar(1.0, -2.0 * std::f64::consts::PI * turn);
             }
             result.push(sum);
         }
@@ -35,28 +36,57 @@ impl Dft {
     /// Returns the DFT of the input.
     pub fn fft(signal: &[Complex64]) -> Vec<Complex64> {
         let n = signal.len();
-        if n == 1 {
+        if n <= 1 {
             return signal.to_vec();
         }
-        if n == 2 {
-            return vec![
-                signal[0] + signal[1],
-                signal[0] - signal[1],
-            ];
+        if n.is_power_of_two() {
+            return Self::radix2(signal);
         }
-        // Bit-reversal permutation + iterative butterfly
+        // Bluestein: any length as a convolution of power-of-two length.
+        let size = (2 * n - 1).next_power_of_two();
+        let chirp: Vec<Complex64> = (0..n)
+            .map(|k| {
+                let turn = (k as u128 * k as u128 % (2 * n) as u128) as f64 / n as f64;
+                Complex64::from_polar(1.0, -std::f64::consts::PI * turn)
+            })
+            .collect();
+        let mut a = vec![Complex64::new(0.0, 0.0); size];
+        let mut b = vec![Complex64::new(0.0, 0.0); size];
+        for k in 0..n {
+            a[k] = signal[k] * chirp[k];
+            b[k] = chirp[k].conj();
+            if k > 0 {
+                b[size - k] = chirp[k].conj();
+            }
+        }
+        let product: Vec<Complex64> = Self::radix2(&a)
+            .iter()
+            .zip(Self::radix2(&b))
+            .map(|(x, y)| (x * y).conj())
+            .collect();
+        let back = Self::radix2(&product);
+        (0..n)
+            .map(|k| back[k].conj() / size as f64 * chirp[k])
+            .collect()
+    }
+
+    fn radix2(signal: &[Complex64]) -> Vec<Complex64> {
+        let n = signal.len();
         let mut x = Self::bit_reverse_copy(signal);
         let mut m = 1usize;
         while m < n {
-            let wm = Complex64::from_polar(1.0, -std::f64::consts::PI / m as f64);
+            let twiddles: Vec<Complex64> = (0..m)
+                .map(|j| {
+                    let angle = -std::f64::consts::PI * j as f64 / m as f64;
+                    Complex64::from_polar(1.0, angle)
+                })
+                .collect();
             for k in (0..n).step_by(2 * m) {
-                let mut w = Complex64::new(1.0, 0.0);
-                for j in 0..m {
+                for (j, w) in twiddles.iter().enumerate() {
                     let t = w * x[k + j + m];
                     let u = x[k + j];
                     x[k + j] = u + t;
                     x[k + j + m] = u - t;
-                    w *= wm;
                 }
             }
             m *= 2;
@@ -77,9 +107,8 @@ impl Dft {
         let n = signal.len();
         let bits = (n as f64).log2() as usize;
         let mut result = vec![Complex64::new(0.0, 0.0); n];
-        for i in 0..n {
-            let j = Self::reverse_bits(i, bits);
-            result[j] = signal[i];
+        for (i, &x) in signal.iter().enumerate() {
+            result[Self::reverse_bits(i, bits)] = x;
         }
         result
     }
@@ -102,6 +131,9 @@ impl Dft {
 
     /// Compute the frequency bins for a signal of length `n` with sample rate `fs`.
     pub fn frequency_bins(n: usize, fs: f64) -> Vec<f64> {
+        if n > 1 << 24 {
+            return Vec::new();
+        }
         (0..n).map(|k| k as f64 * fs / n as f64).collect()
     }
 
@@ -112,13 +144,10 @@ impl Dft {
 
     /// Pad signal to next power of 2 with zeros.
     pub fn zero_pad_to_power_of_2(signal: &[Complex64]) -> Vec<Complex64> {
-        let n = signal.len();
-        if Self::is_power_of_2(n) {
-            return signal.to_vec();
-        }
-        let next_pow2 = 1 << ((n as f64).log2().ceil() as usize);
         let mut padded = signal.to_vec();
-        padded.resize(next_pow2, Complex64::new(0.0, 0.0));
+        if !signal.is_empty() {
+            padded.resize(signal.len().next_power_of_two(), Complex64::new(0.0, 0.0));
+        }
         padded
     }
 }
@@ -135,7 +164,11 @@ mod tests {
     fn test_dft_dc_signal() {
         let signal = vec![Complex64::new(3.0, 0.0); 8];
         let result = Dft::dft(&signal);
-        assert!(complex_approx_eq(result[0], Complex64::new(24.0, 0.0), 1e-10));
+        assert!(complex_approx_eq(
+            result[0],
+            Complex64::new(24.0, 0.0),
+            1e-10
+        ));
         for k in 1..8 {
             assert!(result[k].norm() < 1e-10, "Non-DC bin {k} should be ~0");
         }
@@ -144,14 +177,24 @@ mod tests {
     #[test]
     fn test_dft_single_tone() {
         let n = 64;
-        let signal: Vec<Complex64> = (0..n).map(|j| {
-            let t = j as f64 / n as f64;
-            Complex64::new((2.0 * std::f64::consts::PI * 4.0 * t).cos(), 0.0)
-        }).collect();
+        let signal: Vec<Complex64> = (0..n)
+            .map(|j| {
+                let t = j as f64 / n as f64;
+                Complex64::new((2.0 * std::f64::consts::PI * 4.0 * t).cos(), 0.0)
+            })
+            .collect();
         let result = Dft::dft(&signal);
         // Bin 4 and bin 60 (= 64-4) should have large magnitude
-        assert!(result[4].norm() > 20.0, "Bin 4 magnitude: {}", result[4].norm());
-        assert!(result[60].norm() > 20.0, "Bin 60 magnitude: {}", result[60].norm());
+        assert!(
+            result[4].norm() > 20.0,
+            "Bin 4 magnitude: {}",
+            result[4].norm()
+        );
+        assert!(
+            result[60].norm() > 20.0,
+            "Bin 60 magnitude: {}",
+            result[60].norm()
+        );
     }
 
     #[test]
@@ -169,15 +212,18 @@ mod tests {
         let spectrum = Dft::dft(&signal);
         let recovered = Dft::idft(&spectrum);
         for (a, b) in signal.iter().zip(recovered.iter()) {
-            assert!(complex_approx_eq(*a, *b, 1e-10), "Roundtrip mismatch: {a} vs {b}");
+            assert!(
+                complex_approx_eq(*a, *b, 1e-10),
+                "Roundtrip mismatch: {a} vs {b}"
+            );
         }
     }
 
     #[test]
     fn test_fft_matches_dft() {
-        let signal: Vec<Complex64> = (0..16).map(|j| {
-            Complex64::new((j as f64 * 0.5).sin(), (j as f64 * 0.3).cos())
-        }).collect();
+        let signal: Vec<Complex64> = (0..16)
+            .map(|j| Complex64::new((j as f64 * 0.5).sin(), (j as f64 * 0.3).cos()))
+            .collect();
         let dft_result = Dft::dft(&signal);
         let fft_result = Dft::fft(&signal);
         for (a, b) in dft_result.iter().zip(fft_result.iter()) {
@@ -187,13 +233,16 @@ mod tests {
 
     #[test]
     fn test_ifft_roundtrip() {
-        let signal: Vec<Complex64> = (0..32).map(|j| {
-            Complex64::new((j as f64).cos(), (j as f64 * 0.7).sin())
-        }).collect();
+        let signal: Vec<Complex64> = (0..32)
+            .map(|j| Complex64::new((j as f64).cos(), (j as f64 * 0.7).sin()))
+            .collect();
         let spectrum = Dft::fft(&signal);
         let recovered = Dft::ifft(&spectrum);
         for (a, b) in signal.iter().zip(recovered.iter()) {
-            assert!(complex_approx_eq(*a, *b, 1e-10), "IFFT roundtrip: {a} vs {b}");
+            assert!(
+                complex_approx_eq(*a, *b, 1e-10),
+                "IFFT roundtrip: {a} vs {b}"
+            );
         }
     }
 
@@ -201,7 +250,11 @@ mod tests {
     fn test_fft_dc() {
         let signal = vec![Complex64::new(5.0, 0.0); 8];
         let result = Dft::fft(&signal);
-        assert!(complex_approx_eq(result[0], Complex64::new(40.0, 0.0), 1e-10));
+        assert!(complex_approx_eq(
+            result[0],
+            Complex64::new(40.0, 0.0),
+            1e-10
+        ));
         for k in 1..8 {
             assert!(result[k].norm() < 1e-10);
         }

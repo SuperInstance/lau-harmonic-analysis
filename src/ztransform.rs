@@ -10,9 +10,11 @@ pub struct ZTransform;
 impl ZTransform {
     /// Compute the Z-transform of a discrete signal at a given complex point z.
     pub fn transform(signal: &[f64], z: Complex64) -> Complex64 {
-        signal.iter().enumerate().map(|(n, &x)| {
-            x * z.powi(-(n as i32))
-        }).sum()
+        signal
+            .iter()
+            .enumerate()
+            .map(|(n, &x)| x * z.powi(-(n as i32)))
+            .sum()
     }
 
     /// Evaluate the Z-transform on the unit circle (z = e^{jω}), equivalent to the DTFT.
@@ -23,7 +25,10 @@ impl ZTransform {
 
     /// Compute the frequency response at multiple frequencies.
     pub fn frequency_response(signal: &[f64], frequencies: &[f64]) -> Vec<Complex64> {
-        frequencies.iter().map(|&omega| Self::dtft(signal, omega)).collect()
+        frequencies
+            .iter()
+            .map(|&omega| Self::dtft(signal, omega))
+            .collect()
     }
 
     /// Compute the magnitude response in dB.
@@ -42,48 +47,69 @@ impl ZTransform {
             .collect()
     }
 
-    /// Check stability of an FIR filter (all zeros inside unit circle).
-    /// For IIR, you'd need pole analysis.
+    /// Zeros of `H(z) = x[0] + x[1] z^-1 + ...`, by the Aberth iteration.
+    /// Leading zero samples put zeros at infinity, which are left out. If the
+    /// zeros cannot be found (or there are more than 500), every entry is NaN.
     pub fn zeros(signal: &[f64]) -> Vec<Complex64> {
-        let n = signal.len();
-        if n <= 1 {
-            return vec![];
-        }
-        // Find roots of the polynomial sum a_k * z^{-k} = 0
-        // Equivalently, sum a_k * z^{N-1-k} = 0
-        let mut coeffs: Vec<f64> = signal.iter().rev().cloned().collect();
-        Self::find_roots(&coeffs)
+        let first = signal
+            .iter()
+            .position(|&x| x != 0.0)
+            .unwrap_or(signal.len());
+        Self::find_roots(&signal[first..])
     }
 
-    /// Simple root finding via companion matrix eigenvalues (using nalgebra).
+    /// Roots of `c[0] z^d + ... + c[d]`, with `c[0]` not zero.
     fn find_roots(coeffs: &[f64]) -> Vec<Complex64> {
-        let n = coeffs.len();
-        if n <= 1 {
-            return vec![];
+        if coeffs.len() <= 1 {
+            return Vec::new();
         }
-
-        // Normalize by leading coefficient
-        let a0 = coeffs[0];
-        if a0.abs() < 1e-30 {
-            return vec![];
+        let degree = coeffs.len() - 1;
+        let lead = coeffs[0];
+        let monic: Vec<f64> = coeffs.iter().map(|c| c / lead).collect();
+        let unknown = vec![Complex64::new(f64::NAN, f64::NAN); degree.min(500)];
+        if degree > 500 || monic.iter().any(|c| !c.is_finite()) {
+            return unknown;
         }
-
-        // Build companion matrix
-        let size = n - 1;
-        use nalgebra::DMatrix;
-        let mut companion = DMatrix::<f64>::zeros(size, size);
-
-        // Last column: -a_n/a_0, -a_{n-1}/a_0, ...
-        for i in 0..size {
-            companion[(i, size - 1)] = -coeffs[n - 1 - i] / a0;
+        // Start on a circle that holds every root.
+        let radius = 1.0 + monic[1..].iter().fold(0.0_f64, |m, c| m.max(c.abs()));
+        let mut roots: Vec<Complex64> = (0..degree)
+            .map(|k| {
+                let angle = 2.0 * std::f64::consts::PI * k as f64 / degree as f64 + 0.4;
+                Complex64::from_polar(radius.min(2.0), angle)
+            })
+            .collect();
+        for _ in 0..2000 {
+            let mut settled = true;
+            for i in 0..degree {
+                let z = roots[i];
+                let (mut p, mut dp) = (Complex64::new(0.0, 0.0), Complex64::new(0.0, 0.0));
+                let mut size = 0.0;
+                for &c in &monic {
+                    dp = dp * z + p;
+                    p = p * z + c;
+                    size = size * z.norm() + c.abs();
+                }
+                if p.norm() <= 1e-14 * size {
+                    continue;
+                }
+                settled = false;
+                let ratio = p / dp;
+                let others: Complex64 = (0..degree)
+                    .filter(|&j| j != i)
+                    .map(|j| 1.0 / (z - roots[j]))
+                    .sum();
+                let step = ratio / (1.0 - ratio * others);
+                roots[i] = if step.re.is_finite() && step.im.is_finite() {
+                    z - step
+                } else {
+                    z * Complex64::new(1.001, 0.001) + 0.001
+                };
+            }
+            if settled {
+                return roots;
+            }
         }
-        // Sub-diagonal: 1s
-        for i in 1..size {
-            companion[(i, i - 1)] = 1.0;
-        }
-
-        let eigenvalues = companion.complex_eigenvalues();
-        eigenvalues.iter().map(|c| Complex64::new(c.re, c.im)).collect()
+        unknown
     }
 
     /// Transfer function of a first-order system: H(z) = b0 + b1*z^{-1} / (1 + a1*z^{-1})
@@ -97,7 +123,8 @@ impl ZTransform {
     pub fn group_delay(signal: &[f64], omega: f64, d_omega: f64) -> f64 {
         let h1 = Self::dtft(signal, omega - d_omega / 2.0);
         let h2 = Self::dtft(signal, omega + d_omega / 2.0);
-        let phase_diff = h2.arg() - h1.arg();
+        // The angle of the quotient, so that a wrap at pi is not counted.
+        let phase_diff = (h2 * h1.conj()).arg();
         -phase_diff / d_omega
     }
 }
