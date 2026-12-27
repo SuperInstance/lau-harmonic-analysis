@@ -104,7 +104,13 @@ impl FourierSeries {
         samples.iter().map(|x| x * x).sum::<f64>() / n
     }
 
-    /// Verify Parseval's theorem: frequency-domain power should equal time-domain power.
+    /// `|parseval_power() - time_domain_power(samples)|`.
+    ///
+    /// Zero up to rounding when the samples are exactly represented by the
+    /// harmonics kept and no harmonic sits at Nyquist (e.g. `N` odd and
+    /// `n_harmonics = (N - 1) / 2`). For even `N` with the Nyquist harmonic
+    /// `N / 2` kept, it is `a_{N/2}^2 / 2`: that cosine has mean square `1/2`
+    /// as a continuous function but `1` on the samples.
     pub fn verify_parseval(&self, samples: &[f64]) -> f64 {
         let freq_power = self.parseval_power();
         let time_power = Self::time_domain_power(samples);

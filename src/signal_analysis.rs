@@ -126,13 +126,15 @@ impl SignalAnalysis {
         }
     }
 
-    /// Generate a synthetic agent behavior signal with known periodicity.
+    /// `sin(2 pi i / period) + noise_level * e_i` for `i < min(n, 2^24)`,
+    /// where `e_i` in `[-1, 1)` is a fixed deterministic sequence (an additive
+    /// rotation, not random noise). `period = 0` gives NaN samples.
     pub fn synthetic_behavior(n: usize, period: usize, noise_level: f64) -> Vec<f64> {
         (0..n.min(1 << 24))
             .map(|i| {
                 let base = (2.0 * std::f64::consts::PI * i as f64 / period as f64).sin();
                 let noise = if noise_level > 0.0 {
-                    ((i * 7919 + 1234) as f64 * 0.0001 % 1.0 - 0.5) * 2.0 * noise_level
+                    ((i as u64 * 7919 + 1234) as f64 * 0.0001 % 1.0 - 0.5) * 2.0 * noise_level
                 } else {
                     0.0
                 };

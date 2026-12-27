@@ -1,4 +1,8 @@
-//! Discrete Fourier Transform: naive DFT, Cooley-Tukey FFT, and inverse.
+//! Discrete Fourier Transform: naive DFT, FFT (radix-2 Cooley-Tukey for
+//! power-of-two lengths, Bluestein chirp-z otherwise), and inverses.
+//!
+//! Convention: `X[k] = sum_j x[j] e^{-2 pi i jk/n}` (no scaling forward),
+//! `x[j] = (1/n) sum_k X[k] e^{+2 pi i jk/n}` (scaled by `1/n` on the inverse).
 
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
@@ -32,8 +36,10 @@ impl Dft {
         result.iter().map(|c| c.conj() / n as f64).collect()
     }
 
-    /// Cooley-Tukey radix-2 FFT. Input length must be a power of 2.
-    /// Returns the DFT of the input.
+    /// FFT of any length; same result as [`Dft::dft`] up to rounding.
+    /// Power-of-two lengths use radix-2 Cooley-Tukey; other lengths use
+    /// Bluestein's chirp-z algorithm (three power-of-two FFTs of size at least
+    /// `2n - 1`). Lengths 0 and 1 are returned unchanged.
     pub fn fft(signal: &[Complex64]) -> Vec<Complex64> {
         let n = signal.len();
         if n <= 1 {
@@ -129,7 +135,9 @@ impl Dft {
         spectrum.iter().map(|c| c.norm_sqr()).collect()
     }
 
-    /// Compute the frequency bins for a signal of length `n` with sample rate `fs`.
+    /// Bin frequencies `k * fs / n` for `k = 0..n` (not folded: bins above
+    /// `n / 2` are the negative frequencies `k * fs / n - fs`). Empty when
+    /// `n > 2^24`.
     pub fn frequency_bins(n: usize, fs: f64) -> Vec<f64> {
         if n > 1 << 24 {
             return Vec::new();

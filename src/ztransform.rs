@@ -3,7 +3,7 @@
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 
-/// Z-transform: X(z) = sum_{n=0}^{N-1} x[n] * z^{-n}
+/// Z-transform: `X(z) = sum_{n=0}^{N-1} x[n] z^{-n}`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ZTransform;
 
@@ -47,9 +47,15 @@ impl ZTransform {
             .collect()
     }
 
-    /// Zeros of `H(z) = x[0] + x[1] z^-1 + ...`, by the Aberth iteration.
-    /// Leading zero samples put zeros at infinity, which are left out. If the
-    /// zeros cannot be found (or there are more than 500), every entry is NaN.
+    /// Roots of the polynomial `P(z) = z^(N-1) H(z) = x[0] z^(N-1) + ... + x[N-1]`,
+    /// where `H(z) = x[0] + x[1] z^-1 + ...` and `N = len(signal)`, by the
+    /// Aberth iteration.
+    ///
+    /// Leading zero samples lower the degree (zeros of `H` at infinity) and are
+    /// left out. Each trailing zero sample gives a root at the origin; that
+    /// root of `P` is cancelled by the pole of `z^-(N-1)`, so it is not a zero
+    /// of `H` itself. If the roots cannot be found (or there are more than
+    /// 500), every entry is NaN.
     pub fn zeros(signal: &[f64]) -> Vec<Complex64> {
         let first = signal
             .iter()
@@ -123,14 +129,15 @@ impl ZTransform {
         unknown
     }
 
-    /// Transfer function of a first-order system: H(z) = b0 + b1*z^{-1} / (1 + a1*z^{-1})
+    /// Transfer function of a first-order system: `H(z) = (b0 + b1 z^-1) / (1 + a1 z^-1)`.
     pub fn first_order_transfer(z: Complex64, b0: f64, b1: f64, a1: f64) -> Complex64 {
         let num = b0 + b1 * z.powi(-1);
         let den = 1.0 + a1 * z.powi(-1);
         num / den
     }
 
-    /// Compute group delay at a given frequency.
+    /// Group delay `-d arg H / d omega` in samples, by a central difference of
+    /// width `d_omega` (a numerical estimate, not exact). NaN for `d_omega = 0`.
     pub fn group_delay(signal: &[f64], omega: f64, d_omega: f64) -> f64 {
         let h1 = Self::dtft(signal, omega - d_omega / 2.0);
         let h2 = Self::dtft(signal, omega + d_omega / 2.0);

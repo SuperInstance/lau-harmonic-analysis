@@ -10,7 +10,7 @@ pub struct Windowing;
 const MAX_LEN: usize = 1 << 24;
 
 impl Windowing {
-    /// Apply a window function to a signal.
+    /// Element-wise product, truncated to the shorter of the two inputs.
     pub fn apply(signal: &[f64], window: &[f64]) -> Vec<f64> {
         signal
             .iter()
@@ -109,13 +109,13 @@ impl Windowing {
         vec![1.0; n]
     }
 
-    /// Compute the coherent gain of a window (mean value).
+    /// Coherent gain: the mean of the window. NaN for an empty window.
     pub fn coherent_gain(window: &[f64]) -> f64 {
         window.iter().sum::<f64>() / window.len() as f64
     }
 
-    /// Compute the equivalent noise bandwidth (ENBW) of a window.
-    /// ENBW = N * sum(w^2) / (sum(w))^2
+    /// Equivalent noise bandwidth in bins: `N * sum(w^2) / (sum w)^2`; 1 for
+    /// the rectangular window, NaN for an empty window.
     pub fn enbw(window: &[f64]) -> f64 {
         let n = window.len() as f64;
         let sum_w: f64 = window.iter().sum();
@@ -123,7 +123,10 @@ impl Windowing {
         n * sum_w2 / (sum_w * sum_w)
     }
 
-    /// Compute the scalloping loss of a window (worst-case processing loss).
+    /// Scalloping factor `|sum w[i] e^{i pi i/N}| / sum w`: the amplitude
+    /// response half a bin off a peak relative to on-bin, as a ratio in
+    /// `(0, 1]` (not dB; the loss in dB is `-20 log10` of this). About
+    /// `2/pi = 0.6366` for a long rectangular window. NaN for an empty window.
     pub fn scalloping_loss(window: &[f64]) -> f64 {
         let sum_w: f64 = window.iter().sum();
         let n = window.len() as f64;

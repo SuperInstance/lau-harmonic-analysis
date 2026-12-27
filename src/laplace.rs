@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 pub struct LaplaceTransform;
 
 impl LaplaceTransform {
-    /// Numerical Laplace transform via trapezoidal integration.
+    /// Trapezoidal approximation of `integral_0^t_max f(t) e^{-st} dt` with
+    /// `n_steps` equal steps. The tail beyond `t_max` is dropped, so the result
+    /// is only close to the Laplace transform when `f(t) e^{-st}` has decayed by
+    /// `t_max`. NaN for `n_steps = 0` or `n_steps > 10^8`.
     /// `f` is the time-domain function, `s` is the complex frequency variable.
     /// `t_max` is the upper integration limit, `n_steps` is the number of steps.
     pub fn transform<F>(f: F, s: Complex64, t_max: f64, n_steps: usize) -> Complex64

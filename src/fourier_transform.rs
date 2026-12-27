@@ -1,9 +1,11 @@
-//! Fourier transform properties: convolution theorem, Plancherel, uncertainty principle.
+//! Discrete counterparts of Fourier-transform identities: convolution
+//! theorem, Plancherel (Parseval for the DFT), cross-correlation and an RMS
+//! time–frequency spread measure.
 
 use num_complex::Complex64;
 use serde::{Deserialize, Serialize};
 
-/// Continuous Fourier transform properties and numerical utilities.
+/// Discrete (DFT-based) Fourier-transform identities and utilities.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FourierTransform;
 
@@ -23,8 +25,11 @@ impl FourierTransform {
         result
     }
 
-    /// Circular convolution via FFT (convolution theorem).
-    /// Pads both signals to length >= len(a) + len(b) - 1 (next power of 2).
+    /// Linear convolution via FFT (convolution theorem). Both signals are
+    /// zero-padded to the next power of two at least `len(a) + len(b) - 1`, so
+    /// the circular convolution equals the linear one; the result has length
+    /// `len(a) + len(b) - 1` and matches [`FourierTransform::convolve`] up to
+    /// rounding. Empty if either input is empty.
     pub fn convolve_fft(a: &[f64], b: &[f64]) -> Vec<f64> {
         if a.is_empty() || b.is_empty() {
             return Vec::new();
@@ -46,8 +51,8 @@ impl FourierTransform {
         result[..min_len].iter().map(|c| c.re).collect()
     }
 
-    /// Plancherel's theorem: the L2 norm is preserved under Fourier transform.
-    /// Returns (time_domain_energy, frequency_domain_energy).
+    /// Discrete Plancherel: returns `(sum |x[j]|^2, (1/n) sum |X[k]|^2)`; the
+    /// two agree up to rounding. Empty input gives `(0, NaN)`.
     pub fn plancherel(signal: &[Complex64]) -> (f64, f64) {
         let time_energy: f64 = signal.iter().map(|c| c.norm_sqr()).sum();
         let spectrum = crate::dft::Dft::fft(signal);
@@ -66,9 +71,14 @@ impl FourierTransform {
         (t - f).abs()
     }
 
-    /// Compute the uncertainty principle lower bound for a signal.
-    /// Heisenberg's inequality: Δt · Δf ≥ 1/(4π)
-    /// Returns (delta_t, delta_f, product).
+    /// RMS spreads in time and frequency, `(delta_t, delta_f, product)`.
+    ///
+    /// Weights are `|x[j]|^2` at `t = j / sample_rate` and `|X[k]|^2` at the
+    /// signed bin frequency (bins above `n / 2` are negative). This is a
+    /// measurement, not a check of a theorem: the continuous bound
+    /// `delta_t * delta_f >= 1 / (4 pi)` does **not** hold for sampled signals
+    /// (a single impulse gives `delta_t = 0`). A well-sampled Gaussian lands on
+    /// the bound. NaN for zero/NaN energy or a sample rate that is not positive.
     pub fn uncertainty(signal: &[Complex64], sample_rate: f64) -> (f64, f64, f64) {
         let n = signal.len() as f64;
         let dt = 1.0 / sample_rate;
@@ -135,7 +145,10 @@ impl FourierTransform {
         (delta_t, delta_f, delta_t * delta_f)
     }
 
-    /// Compute cross-correlation of two signals using FFT.
+    /// Cross-correlation `r[k] = sum_n a[n] * b[n + k]` via FFT, for every lag
+    /// `k` from `-(len(a) - 1)` to `len(b) - 1`. Output order: lags
+    /// `0, 1, ..., len(b) - 1`, then `-(len(a) - 1), ..., -1`; length
+    /// `len(a) + len(b) - 1`. Empty if either input is empty.
     pub fn cross_correlate(a: &[f64], b: &[f64]) -> Vec<f64> {
         if a.is_empty() || b.is_empty() {
             return Vec::new();

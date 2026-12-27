@@ -11,9 +11,16 @@ use crate::windowing::Windowing;
 pub struct SpectralEstimation;
 
 impl SpectralEstimation {
-    /// Compute the periodogram (power spectral density estimate).
-    /// Returns (frequencies, psd) where psd is in power/Hz.
+    /// Two-sided periodogram. The signal (length `n`) is zero-padded to
+    /// `nfft = n.next_power_of_two()`; returns `(freqs, psd)` with
+    /// `freqs[k] = k * fs / nfft` and `psd[k] = |X[k]|^2 / (fs * n)`, so
+    /// `sum(psd) * fs / nfft` equals the mean square of the signal.
+    /// Empty for an empty signal or a sample rate that is not finite and
+    /// positive.
     pub fn periodogram(signal: &[f64], sample_rate: f64) -> (Vec<f64>, Vec<f64>) {
+        if !(sample_rate.is_finite() && sample_rate > 0.0) {
+            return (Vec::new(), Vec::new());
+        }
         let n = signal.len();
         let complex_signal: Vec<Complex64> =
             signal.iter().map(|&x| Complex64::new(x, 0.0)).collect();
@@ -33,9 +40,13 @@ impl SpectralEstimation {
         (freqs, psd)
     }
 
-    /// Welch's method for PSD estimation with overlapping segments.
-    /// `segment_length` is the length of each segment.
-    /// `overlap` is the number of overlapping samples between segments.
+    /// Two-sided Welch PSD: Hann-windowed segments of `segment_length`
+    /// samples, stepping by `segment_length - overlap`, each zero-padded to the
+    /// next power of two `nfft`; `psd[k] = mean_seg |X_seg[k]|^2 / (fs * sum w^2)`.
+    /// `sum(psd) * fs / nfft` equals the mean over segments of
+    /// `sum (x w)^2 / sum w^2`. Empty when the segment is empty or longer than
+    /// the signal, `overlap >= segment_length`, or the sample rate is not
+    /// finite and positive.
     pub fn welch(
         signal: &[f64],
         sample_rate: f64,
@@ -46,8 +57,7 @@ impl SpectralEstimation {
         if segment_length == 0
             || segment_length > signal.len()
             || overlap >= segment_length
-            || sample_rate.is_nan()
-            || sample_rate <= 0.0
+            || !(sample_rate.is_finite() && sample_rate > 0.0)
         {
             return (Vec::new(), Vec::new());
         }
@@ -104,10 +114,16 @@ impl SpectralEstimation {
         (freqs, avg_psd)
     }
 
-    /// Find dominant frequency peaks in a PSD estimate.
-    /// Returns (frequency, power) pairs sorted by power descending.
+    /// Strict local maxima of a two-sided PSD among bins `1..=n/2` that exceed
+    /// `min_peak_height`; returns `(frequency, power)` sorted by power,
+    /// largest first. Neighbours are bins `i - 1` and `(i + 1) % n`, so the
+    /// Nyquist bin is compared with its mirror image. Bin 0 (DC) is never a
+    /// peak. Empty if the lengths differ.
     pub fn find_peaks(freqs: &[f64], psd: &[f64], min_peak_height: f64) -> Vec<(f64, f64)> {
         let mut peaks = Vec::new();
+        if freqs.len() != psd.len() {
+            return peaks;
+        }
         let n = psd.len();
         let half = n / 2; // Only look at first half (positive frequencies)
 
@@ -123,7 +139,9 @@ impl SpectralEstimation {
         peaks
     }
 
-    /// Compute the total power in a frequency band.
+    /// `sum psd[k] * df` over bins with `f_low <= freqs[k] <= f_high`, where
+    /// `df = freqs[1] - freqs[0]` (1 if fewer than two bins). On a two-sided
+    /// PSD the band `[0, fs/2]` holds only about half the total power.
     pub fn band_power(freqs: &[f64], psd: &[f64], f_low: f64, f_high: f64) -> f64 {
         let df = if freqs.len() > 1 {
             freqs[1] - freqs[0]
@@ -138,7 +156,8 @@ impl SpectralEstimation {
             .sum()
     }
 
-    /// Compute spectral centroid (center of mass of the spectrum).
+    /// Power-weighted mean frequency over bins `0..=n/2` (the non-negative
+    /// half). NaN when that power is zero or NaN.
     pub fn spectral_centroid(freqs: &[f64], psd: &[f64]) -> f64 {
         let half = freqs.len() / 2;
         let total_power: f64 = psd.iter().take(half + 1).sum();
@@ -154,7 +173,8 @@ impl SpectralEstimation {
             / total_power
     }
 
-    /// Compute spectral bandwidth (variance around centroid).
+    /// Power-weighted standard deviation of frequency about the centroid, over
+    /// bins `0..=n/2`. NaN when that power is zero or NaN.
     pub fn spectral_bandwidth(freqs: &[f64], psd: &[f64]) -> f64 {
         let centroid = Self::spectral_centroid(freqs, psd);
         let half = freqs.len() / 2;

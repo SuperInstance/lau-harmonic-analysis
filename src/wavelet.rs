@@ -32,9 +32,10 @@ impl Wavelet {
         }
     }
 
-    /// Discrete Haar wavelet transform.
-    /// Signal length must be a power of 2.
-    /// Returns (approximation_coeffs, detail_coeffs) at each level.
+    /// Orthonormal discrete Haar transform, all `log2 n` levels, finest first:
+    /// level `l` holds `(approx, detail)` of length `n / 2^(l+1)` with
+    /// `a = (x[2i] + x[2i+1]) / sqrt 2`, `d = (x[2i] - x[2i+1]) / sqrt 2`.
+    /// Empty unless the length is a power of two and at least 2.
     pub fn haar_dwt(signal: &[f64]) -> Vec<(Vec<f64>, Vec<f64>)> {
         let mut levels = Vec::new();
         let mut current = signal.to_vec();
@@ -63,8 +64,9 @@ impl Wavelet {
         levels
     }
 
-    /// Inverse discrete Haar wavelet transform.
-    /// Takes the final approximation and all detail coefficients.
+    /// Inverse of [`Wavelet::haar_dwt`]: takes the coarsest approximation and
+    /// the details finest first (the order `haar_dwt` returns). Empty if a
+    /// detail length does not match.
     pub fn haar_idwt(approx: &[f64], details: &[Vec<f64>]) -> Vec<f64> {
         let mut current = approx.to_vec();
 
@@ -105,7 +107,9 @@ impl Wavelet {
         parts
     }
 
-    /// Compute wavelet energy at each decomposition level.
+    /// Sum of squared detail coefficients per level, finest first (the coarsest
+    /// approximation's energy is not included). Empty for a length that is not
+    /// a power of two at least 2.
     pub fn wavelet_energy(signal: &[f64]) -> Vec<f64> {
         let levels = Self::haar_dwt(signal);
         levels
