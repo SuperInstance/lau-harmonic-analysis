@@ -1,5 +1,20 @@
 # lau-harmonic-analysis
 
+## Install
+
+```sh
+cargo add lau-harmonic-analysis
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+lau-harmonic-analysis = "0.2.1"
+```
+
+Docs: https://docs.rs/lau-harmonic-analysis · crates.io: https://crates.io/crates/lau-harmonic-analysis
+
 **Signal-processing routines for sampled data**: the discrete, numerical side of harmonic analysis.
 
 A Rust library for **harmonic analysis** — Fourier series, DFT/FFT, Fourier transform properties (convolution theorem, Plancherel, uncertainty principle), windowing functions, Laplace and Z transforms, Haar wavelets, spectral estimation (periodogram, Welch's method), and signal analysis (autocorrelation, period detection, pattern extraction).

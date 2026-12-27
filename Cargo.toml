@@ -5,6 +5,11 @@ edition = "2021"
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-harmonic-analysis"
 description = "Discrete signal processing: DFT/FFT, Fourier series, windows, Haar wavelet, periodograms, numerical Laplace and Z transforms"
+homepage = "https://crates.io/crates/lau-harmonic-analysis"
+documentation = "https://docs.rs/lau-harmonic-analysis"
+readme = "README.md"
+keywords = ["fourier", "fft", "harmonic-analysis", "wavelet", "signal-processing"]
+categories = ["mathematics", "science", "algorithms"]
 exclude = ["AGENT.md", "memory/", ".github/"]
 
 [dependencies]
