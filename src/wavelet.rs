@@ -126,7 +126,10 @@ impl Wavelet {
             return Vec::new();
         }
 
-        let final_approx = levels.last().unwrap().0.clone();
+        let Some((final_approx, _)) = levels.last() else {
+            return Vec::new();
+        };
+        let final_approx = final_approx.clone();
         let details: Vec<Vec<f64>> = levels
             .iter()
             .map(|(_, detail)| {

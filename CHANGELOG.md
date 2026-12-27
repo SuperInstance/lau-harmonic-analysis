@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+Hardening release: version 0.2.1->0.2.2; README install snippet version synced; README related-crates cross-links; CI: fmt + clippy --all-targets + timeout/concurrency caps; lib unwrap() removed (denoise).
+
 ## 0.2.1
 
 - `find_peaks` reaches the Nyquist bin and the one below it; a tone there had no peak and a periodicity score of 0.

@@ -10,7 +10,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-lau-harmonic-analysis = "0.2.1"
+lau-harmonic-analysis = "0.2.2"
 ```
 
 Docs: https://docs.rs/lau-harmonic-analysis · crates.io: https://crates.io/crates/lau-harmonic-analysis
@@ -294,6 +294,12 @@ At each level, the Haar transform splits a signal into:
 - **Detail**: d[j] = (x[2j] − x[2j+1]) / √2 (local differences)
 
 Multi-resolution analysis reconstructs the signal level by level, from coarse (low-frequency trends) to fine (high-frequency detail). Soft-thresholding the detail coefficients and inverting achieves denoising.
+
+## Related crates
+
+- [lau-free-probability-agents](https://crates.io/crates/lau-free-probability-agents) — Voiculescu's free probability theory applied to agent systems — free convolution, semicircle law, Marchenko-Pastur law, R-transform, S-transform, free cumulants, free entropy, and asymptotic freeness for fleet belief matrices
+- [lau-information-geometry](https://crates.io/crates/lau-information-geometry) — Fisher information, natural gradient and exponential families; geodesics and Fisher-Rao distance for the 1-D normal family only
+- [heat-spectral](https://crates.io/crates/heat-spectral) — Heat diffusion on graphs — equilibration time, spectral filtering, Fiedler value
 
 ## License
 
